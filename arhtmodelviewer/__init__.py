@@ -12,7 +12,7 @@ import os
 import warnings
 from pathlib import Path
 
-__version__ = "1.0.25"
+__version__ = "1.0.3"
 
 PROJECT = Path(__file__).resolve().parents[1]
 
