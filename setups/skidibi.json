@@ -1,0 +1,153 @@
+{
+ "format": "oarht-setup",
+ "version": 1,
+ "name": "skidibi",
+ "note": "",
+ "saved": "2026-12-03T21:19:37",
+ "viewer": "2.2.0",
+ "settings": {
+  "sounding": {
+   "text": "%TITLE%\n OARHT   000000/0000\n\n   LEVEL       HGHT       TEMP       DWPT       WDIR       WSPD\n-------------------------------------------------------------------\n%RAW%\n 1000.00,    357.00,     24.18,     22.65,    115.10,     13.54\n  975.00,    579.13,     22.88,     21.76,    127.30,     18.67\n  950.00,    806.09,     21.90,     20.95,    138.20,     22.36\n  925.00,   1038.34,     21.10,     19.98,    149.70,     24.84\n  900.00,   1276.73,     21.98,     16.24,    169.18,     28.95\n  850.00,   1771.89,     18.56,     18.56,    195.35,     39.78\n  800.00,   2292.02,     16.07,     16.07,    212.80,     42.55\n  750.00,   2839.63,     12.95,     11.39,    224.56,     42.97\n  700.00,   3417.52,      9.60,      7.10,    237.73,     43.04\n  650.00,   4028.66,      5.40,     -4.28,    243.65,     46.16\n  600.00,   4676.97,      0.80,    -17.12,    241.47,     51.04\n  550.00,   5368.54,     -4.60,    -16.50,    243.31,     58.04\n  500.00,   6109.83,    -10.80,    -21.03,    245.29,     62.91\n  450.00,   6908.95,    -17.60,    -27.87,    239.46,     66.99\n  400.00,   7777.20,    -25.20,    -35.50,    237.11,     73.20\n  350.00,   8729.68,    -33.80,    -44.00,    233.91,     78.76\n  300.00,   9787.61,    -43.60,    -53.50,    229.63,     81.03\n  250.00,  10983.36,    -54.58,    -63.00,    235.54,     98.45\n  200.00,  12372.87,    -66.24,    -70.48,    245.52,     75.85\n  150.00,  14074.81,    -75.82,    -85.52,    267.10,     59.27\n  100.00,  16393.39,    -79.75,    -96.88,    274.99,     44.00\n%END%",
+   "title": "OUN   990503/2350 (Skew-T Lab)"
+  },
+  "grid": "1km",
+  "physics": {
+   "coriolis": false,
+   "surface_drag": true,
+   "z0": 0.1,
+   "mp_physics": 10,
+   "suite": null,
+   "les": false,
+   "soil_moisture": 0.25,
+   "vegetation": 50,
+   "graupel_echo": 1,
+   "hook_wrap": {
+    "on": false,
+    "gain": 1
+   },
+   "surface_heat": {
+    "on": false,
+    "scale": 0.8
+   }
+  },
+  "map": {
+   "lat0": 35.2,
+   "lon0": -97.6
+  },
+  "start_time": "1999-05-03T21:30:00Z",
+  "speed_limit": 0,
+  "frame_interval": 60,
+  "radars": [
+   {
+    "icao": "KGWX",
+    "kind": "wsr88d",
+    "vcp": 212,
+    "sails": 1,
+    "dealias": true,
+    "volume_min": 2.5,
+    "floor": -5,
+    "noise": true,
+    "clear_air": 1,
+    "export": true
+   }
+  ],
+  "radar_refine": true,
+  "grid_motion": "follow",
+  "grid_follow_min": 10,
+  "refine": {
+   "ratio": 0,
+   "size_km": 40,
+   "max": 2,
+   "inner_ratio": 0,
+   "inner_km": 16
+  },
+  "large_scale": {
+   "w_cms": 0,
+   "top_km": 10,
+   "rh_max": 0.99,
+   "end_min": 0,
+   "rh_after": 0
+  },
+  "domain": {
+   "mode": "unlimited",
+   "size_km": 160,
+   "size_km_y": 160,
+   "max_km": 256,
+   "shape": "rect"
+  },
+  "storms": [
+   {
+    "x": 630062.8248759069,
+    "y": -276109.7257394467,
+    "kind": "nudge",
+    "motion": "rm",
+    "strength": 10,
+    "radius": 10000
+   }
+  ],
+  "nudgers": [],
+  "zones": [],
+  "boundaries": [],
+  "low": {
+   "auto": true,
+   "speed": 10,
+   "heading": 45
+  },
+  "auto_storms": {
+   "on": false,
+   "towers": true,
+   "mergers": true,
+   "rate": 1.2,
+   "area_km": 400,
+   "start_min": 15,
+   "end_min": 270,
+   "push": 10,
+   "radius_km": 12,
+   "texture": 1
+  },
+  "synoptic": {
+   "on": false,
+   "scenario": "outbreak",
+   "peak_h": 6,
+   "area_km": 0,
+   "rate": 1.5,
+   "max_storms": 10,
+   "spacing_km": 45,
+   "area_v": 2,
+   "seed": null,
+   "source": "sim",
+   "hrrr": null,
+   "hrrr_mode": "time"
+  },
+  "hook_slim": {
+   "on": false,
+   "strength": 1,
+   "style": "slim",
+   "length_km": 0
+  },
+  "hurricane": {
+   "on": false,
+   "sst_seed": 1,
+   "sst_offset": 0.0,
+   "wake": true,
+   "mld": 50.0,
+   "domain_km": 900.0,
+   "domain_km_y": 900.0,
+   "fix_every_s": 60.0,
+   "cheap": false,
+   "core_pushes": true,
+   "push_every_min": 10.0,
+   "push_until_kt": 64.0,
+   "ambient": 0.3,
+   "nest_dx": 0.0,
+   "nest_km": 250.0
+  },
+  "cyclones": [],
+  "persistence": 0,
+  "wind_brushes": [],
+  "engine": {
+   "steady_environment": false,
+   "fast_diffusion": true
+  }
+ }
+}
