@@ -345,9 +345,15 @@ def rain_rate(patch):
     st = patch.state
     q = precipitation(st, 1)
     if q is None:
-        return cp.zeros((patch.rect.ny, patch.rect.nx), cp.float32)
-    rq = cp.maximum(q[0], 0.0) / st.alt[0]                            # kg/m3
-    return rq * 36.34 * (1.0e-3 * rq) ** 0.1364
+        rate = cp.zeros((patch.rect.ny, patch.rect.nx), cp.float32)
+    else:
+        rq = cp.maximum(q[0], 0.0) / st.alt[0]                        # kg/m3
+        rate = rq * 36.34 * (1.0e-3 * rq) ** 0.1364
+    # a cumulus scheme's own rain (hurricane mode's Kain-Fritsch): gpuwm's persistent convective rate, mm/s
+    cu = getattr(getattr(st, "physics", None), "cu_pratec", None)
+    if cu is not None and cu.shape == rate.shape:
+        rate = rate + cp.maximum(cu, 0.0).astype(rate.dtype, copy=False)
+    return rate
 
 
 def wind_at_height(patch, height=1000.0):

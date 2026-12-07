@@ -28,6 +28,7 @@ const Trop = (() => {
     $('hurPushUntil').value = h.push_until_kt ?? 64;
     $('hurFixEvery').value = h.fix_every_s ?? 60;
     $('hurCheap').checked = !!h.cheap;
+    $('hurCumulus').value = [...$('hurCumulus').options].some(o => o.value === String(h.cumulus ?? 0)) ? String(h.cumulus ?? 0) : '0';
     syncFrameEvery();
     $('hurNestOn').checked = (h.nest_dx || 0) > 0;
     if (h.nest_dx > 0) $('hurNestDx').value = h.nest_dx;
@@ -40,6 +41,7 @@ const Trop = (() => {
     }
     domainInfo();
     nestInfo();
+    cumulusInfo();
     render();
   }
 
@@ -50,7 +52,18 @@ const Trop = (() => {
       mld: num('hurMld', 10, 150, 50), domain_km: num('hurDomain', 200, Infinity, 900),
       domain_km_y: num('hurDomainY', 200, Infinity, 900), wake: $('hurWake').checked, ambient: num('hurAmbient', 0, 1, 0.3),
       core_pushes: $('hurPush').checked, push_every_min: num('hurPushEvery', 2, 60, 10), push_until_kt: num('hurPushUntil', 20, 140, 64),
-      fix_every_s: num('hurFixEvery', 10, 600, 60), cheap: $('hurCheap').checked, ...nestAsk() };
+      fix_every_s: num('hurFixEvery', 10, 600, 60), cheap: $('hurCheap').checked,
+      cumulus: parseInt($('hurCumulus').value, 10) || 0, ...nestAsk() };
+  }
+
+  // the cumulus scheme runs only on grids coarser than 3 km (environment.CUMULUS_MIN_DX): say so when it will be off
+  function cumulusInfo() {
+    const g = S.defaults && S.defaults.grids[$('grid').value];
+    const el = $('hurCumulusInfo');
+    const off = !!g && $('hurCumulus').value !== '0' && g.dx <= 3000;
+    el.classList.toggle('hidden', !off);
+    if (off) el.textContent = `Off on the ${g.label} grid: the cumulus scheme runs only on grids coarser than 3 km ` +
+      '(pick 5, 9 or 12 km for it). This grid resolves the convection itself.';
   }
 
   // the hurricane nest (eyenest.py): off (nest_dx 0) or about nest_dx m, a nest_km box
@@ -379,7 +392,8 @@ const Trop = (() => {
       $('grid').dispatchEvent(new Event('change'));
       domainInfo();
     };
-    $('grid').addEventListener('change', () => { domainInfo(); nestInfo(); });
+    $('grid').addEventListener('change', () => { domainInfo(); nestInfo(); cumulusInfo(); });
+    $('hurCumulus').addEventListener('change', cumulusInfo);
     for (const id of ['hurNestOn', 'hurNestDx', 'hurNestKm']) $(id).onchange = nestLive;
     for (const id of ['hurNestDx', 'hurNestKm']) $(id).addEventListener('input', nestInfo);
     $('hurShape').onchange = () => {

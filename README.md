@@ -195,6 +195,13 @@ composite and 1 km reflectivity in each frame, plus the run-max swaths. With no 
 radar fields (no tornado detection or debris). The model is unchanged. Measured at 5 km: 170 -> 182x with
 1-minute frames, 145 -> 161x with a frame every step.
 
+**Cumulus scheme** (Tropics tab): Off or Kain-Fritsch (WRF `cu_physics = 1`). It handles the convection a
+coarse grid cannot resolve, so it runs only on grids coarser than 3 km (5, 9 and 12 km). On 3 km and finer
+grids, and in the hurricane nests, it is off and the run's notes say so. It applies to the storm domain, not
+to the undisturbed reference column. Its rain counts in Total precipitation but not in the reflectivity.
+Kain-Fritsch is the one scheme offered because it needs no PBL scheme or surface fluxes, which the built-in
+core that hurricane mode runs does not have.
+
 ## Sounding and hodograph editing
 
 Open **Skew-T Lab** from the Atmosphere tab to edit temperature, dewpoint and wind

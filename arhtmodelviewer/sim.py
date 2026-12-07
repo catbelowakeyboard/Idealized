@@ -113,11 +113,12 @@ DEFAULT_SETTINGS = {
     # (genesis sooner); "fix_every_s": model seconds between cyclone fixes (centre, wind, pressure, category);
     # "cheap": frames keep only products.CHEAP_PRODUCTS, and without radars no radar fields are built;
     # "nest_dx" (m, 0 off) / "nest_km": a finer box kept on each cyclone (eyenest.py);
+    # "cumulus": the built-in core's cumulus scheme (WRF cu_physics, environment.CUMULUS; 0 off), grids over 3 km only;
     # "cyclones": the surface lows (seed vortices) placed for the next run
     "hurricane": {"on": False, "sst_seed": 1, "sst_offset": 0.0, "wake": True, "mld": 50.0, "domain_km": 900.0,
                   "domain_km_y": 900.0, "fix_every_s": CYCLONE_EVERY, "cheap": False,
                   "core_pushes": True, "push_every_min": 10.0, "push_until_kt": 64.0, "ambient": 0.3,
-                  "nest_dx": 0.0, "nest_km": 250.0},
+                  "nest_dx": 0.0, "nest_km": 250.0, "cumulus": 0},
     "cyclones": [],
 }
 EYEWALL_NO_TORNADO = 80000.0   # m from a cyclone's centre (or 4 x its radius of maximum wind) with no tornado detection
@@ -617,7 +618,22 @@ class Simulation:
                               "instead)")
         hc = self._hurricane()
         lat = self.proj.lat0
+        cu = 0
         if hc.get("on"):
+            from .environment import CUMULUS, CUMULUS_MIN_DX
+            try:
+                cu = int(hc.get("cumulus") or 0)
+            except (TypeError, ValueError):
+                cu = 0
+            if cu not in CUMULUS:
+                cu = 0
+            if cu and grid.dx <= CUMULUS_MIN_DX:
+                self.notes.append(f"{grid.label} grid: the {CUMULUS[cu]} cumulus scheme is off (it is for grids "
+                                  f"coarser than {CUMULUS_MIN_DX / 1000:g} km; this one resolves the convection)")
+            elif cu:
+                self.notes.append(f"{CUMULUS[cu]} cumulus scheme on: it rains out the convection the "
+                                  f"{grid.label} grid cannot resolve (its rain counts in the total precipitation, "
+                                  "not in the reflectivity)")
             if ph.get("suite"):
                 self.notes.append("hurricane mode runs the built-in core (its own sea surface fluxes): the physics "
                                   "suite is not used")
@@ -632,7 +648,8 @@ class Simulation:
                               mp_physics=self._microphysics(ph), suite=self._suite(ph), les=bool(ph.get("les")),
                               soil_moisture=float(ph.get("soil_moisture", 0.25)),
                               vegetation=float(ph.get("vegetation", 50.0)),
-                              graupel_echo=min(max(float(ph.get("graupel_echo", 1.0)), 0.0), 1.0))
+                              graupel_echo=min(max(float(ph.get("graupel_echo", 1.0)), 0.0), 1.0),
+                              cu_physics=cu)
         # the environment's winds on the model's grid at the storm area (_storm_lon); synoptic runs (the simulated
         # atmosphere, HRRR) make their winds on the grid themselves
         self._turn_lon = None if self._syn_cfg().get("on") else self._storm_lon()
