@@ -224,6 +224,17 @@ const toScp = v => { const k = Math.max(1, SCP_STEPS.findIndex(([x]) => x >= v))
   return y0 + (y1 - y0) * (v - x0) / (x1 - x0); };
 DEFAULT_PALETTES.cape = { units: 'J/kg', stops: wfStops('mlcape') };
 DEFAULT_PALETTES.srh = { units: 'm2/s2', stops: wfStops('srh1') };
+// real data's maps (initdata.js) on the same tables: CIN, 0-6 km shear and the upper winds in kt, STP, the 850 hPa
+// temperature on the 2 m one (°F steps in °C), precipitable water
+DEFAULT_PALETTES.cin = { units: 'J/kg', stops: wfStops('mlcin') };
+DEFAULT_PALETTES.shear = { units: 'kt', stops: wfStops('shear6') };
+DEFAULT_PALETTES.stp = { units: '', stops: wfStops('stp') };
+DEFAULT_PALETTES.kt850 = { units: 'kt', stops: wfStops('wind850') };
+DEFAULT_PALETTES.kt = { units: 'kt', stops: wfStops('wind300') };
+DEFAULT_PALETTES.t850 = { units: '°C', stops: wfStops('t2m', v => (v - 32) / 1.8) };
+DEFAULT_PALETTES.pwat = { units: 'in', stops: [[0, 120, 80, 40, 150], [0.25, 166, 120, 70, 190], [0.5, 220, 195, 140],
+  [0.75, 160, 215, 140], [1, 70, 175, 90], [1.25, 40, 150, 185], [1.5, 35, 95, 200], [1.75, 105, 60, 195],
+  [2, 190, 55, 195], [2.5, 250, 160, 235], [3, 255, 235, 250]].map(([v, r, g, b, a = 255]) => ({ v, c: [r, g, b, a] })) };
 DEFAULT_PALETTES.scp = { units: '', stops: wfStops('stp', toScp) };
 
 // which default palette each product uses

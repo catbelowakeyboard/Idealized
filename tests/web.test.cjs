@@ -93,6 +93,7 @@ function viewer() {
   context.Trop = {init() {}, apply() {}, read() { return {}; }, onPoll() {}, showingPreview() { return false; }, draw() {}};
   context.Metar = {init() {}, onPoll() {}, draw() {}, hit() { return null; }, card() {}};
   context.Vol = {init() {}, open() {}, drawBox() {}};
+  context.Init = {init() {}, showing() { return false; }, composeKey() { return null; }, draw() {}, render() {}};
   context.getJSON = async () => ({found: false});
   // Bind the real product/palette handlers; unrelated controls use inert DOM nodes.
   // app.js's `let map` is a script binding, not a context property: assign it inside the context
