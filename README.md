@@ -55,7 +55,7 @@ inspect their evolution on weather maps or through simulated radar scans. Export
 NEXRAD Level II volumes or stream them to GR2Analyst.
 
 **Start with [OARHT.cmd](OARHT.cmd).** The launcher runs setup when needed and opens
-the browser interface at `http://127.0.0.1:8830/`.
+the browser interface at `http://127.0.0.1:8860/`.
 
 ## Name change
 
@@ -264,9 +264,9 @@ velocity share theirs. Explicit default-color selections are remembered too.
 
 1. Start a run with Level II export enabled for the radar you want to view.
 2. In GR2Analyst, open **File > Configure Polling > Add**.
-3. Add `http://127.0.0.1:8830/poll/` when using the same PC.
+3. Add `http://127.0.0.1:8860/poll/` when using the same PC.
 4. For another computer on the LAN or VPN, use the address shown in OARHT's Radar
-   tab, such as `http://<simulation-PC-address>:8830/poll/`.
+   tab, such as `http://<simulation-PC-address>:8860/poll/`.
 
 The polling feed retimes copies of completed volumes for the polling viewer.
 It lists at most one volume every 20 s; a run making them faster skips ahead to
@@ -274,7 +274,7 @@ its newest, so the viewer stays current. Every volume is still in the run's
 export folder (`output/runs/<run>/<SITE>/`), which keeps the model timestamps. The feed also provides
 placefiles for supported tracks, swaths and simulated warnings.
 
-Add `http://127.0.0.1:8830/poll/warnings.txt` in the GR2Analyst placefile manager
+Add `http://127.0.0.1:8860/poll/warnings.txt` in the GR2Analyst placefile manager
 for the run's warnings. The hover text is the product as the National Weather Service
 issues it: UGC and VTEC lines, the issuing office ("National Weather Service Norman OK")
 and its local time, the counties ("Northwestern Cleveland County in central Oklahoma"),
@@ -292,7 +292,7 @@ Storm chasers report on the run's storms (map bar → **Reports**): each tornado
 descriptions with a photo from the 3-D view, hail sizes, wind gusts, wall clouds and
 funnel clouds. A spotter's report is what makes a tornado or severe thunderstorm
 warning *observed*; a tornado nobody has seen yet is warned as radar indicated. In GR2Analyst, add
-`http://127.0.0.1:8830/poll/reports.txt`: every report as a local storm report, its icon
+`http://127.0.0.1:8860/poll/reports.txt`: every report as a local storm report, its icon
 where the event was (red tornado, green hail with its size, blue wind with its gust, grey
 wall cloud, orange rotating wall cloud, yellow funnel cloud) and on hover the event, its
 local time, miles and direction from the nearest town, the county, the reporter and their
@@ -380,7 +380,7 @@ These come from upstream Atmos-WRF 1.0-1.2 (merged 2026-11-07,
   `output/runs/<run-id>/survey/` as KML, CSV and a GR2Analyst placefile.
 - **Loop maker:** radar loops as video or GIF from a run's saved volumes.
 - **Phones, tablets and other computers:** tick **Let phones and tablets sign in** on the Radar tab (under
-  **Phone remote**), then open `http://<this PC's address>:8830/` on the device and enter a PIN. The **Control**
+  **Phone remote**), then open `http://<this PC's address>:8860/` on the device and enter a PIN. The **Control**
   PIN opens the whole viewer: every PC feature. The **Watch** PIN opens a view-only viewer (map, products, replay
   loops, 3-D view, tornado list: no settings panel, and the PC refuses any change from it). The header shows which,
   with **Sign out**. `/remote` is the lite remote page (radar picture, status, pause / stop) with a **Full viewer**
@@ -432,7 +432,7 @@ Hover tooltips do not exist on a touch screen; the **Guide** tab explains the co
 ### Android app
 
 `android/` is OARHT for Android: the viewer in a full-screen app, in the app drawer as **OARHT**. With **Let
-phones and tablets sign in** ticked, open `http://<this PC's address>:8830/app/OARHT.apk` on the phone (the sign-in
+phones and tablets sign in** ticked, open `http://<this PC's address>:8860/app/OARHT.apk` on the phone (the sign-in
 page links it on Android), allow the browser to install apps, and install it. On first start it finds the PC on the
 Wi-Fi (**Find my PC**) or takes typed addresses (home and Tailscale; it tries them in order), then the PC asks for
 the PIN. Once signed in, it saves every address the PC has, including the Tailscale one, so away from home
@@ -477,17 +477,17 @@ runtime files have been retained.
 Run these commands from the extracted project directory in PowerShell, after setup:
 
 ```powershell
-# Start the local viewer on its default port.
-& '.\runtime\venv\Scripts\python.exe' -m oarht serve
+# Start the local viewer on Idealized's port (8860, as Idealized.cmd does).
+& '.\runtime\venv\Scripts\python.exe' -m oarht serve 8860
 
 # Choose another port and open the page yourself.
 & '.\runtime\venv\Scripts\python.exe' -m oarht serve 8840 --no-browser
 
 # Share the radar polling feed over LAN/VPN.
-& '.\runtime\venv\Scripts\python.exe' -m oarht serve --lan
+& '.\runtime\venv\Scripts\python.exe' -m oarht serve 8860 --lan
 
 # Select the installed CPU backend.
-& '.\runtime\venv\Scripts\python.exe' -m oarht serve --backend cpu
+& '.\runtime\venv\Scripts\python.exe' -m oarht serve 8860 --backend cpu
 ```
 
 The normal launcher uses a supervisor that restarts the server after an
@@ -647,7 +647,7 @@ Detailed evidence:
 ## Troubleshooting
 
 - **The page does not open:** keep the launcher window open, read its error and
-  try `http://127.0.0.1:8830/` in the browser. Use the command-line port option if
+  try `http://127.0.0.1:8860/` in the browser. Use the command-line port option if
   another service occupies that port.
 - **The model waits without advancing:** check that the setup contains a storm,
   initiation area, automatic initiation or simulated-weather activity.
