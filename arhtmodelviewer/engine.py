@@ -380,6 +380,7 @@ class Engine:
                                          self.opt.refine_max, parent=self.nests)
         self.tornado = None                   # the tornado zoom (tornado.py): a box the user put on a vortex
         self.cyc_nests = None                 # hurricane runs: finer boxes kept on the cyclones (eyenest.py)
+        self.box_nests = None                 # finer boxes drawn on the map, fixed to the domain (boxnest.py)
 
     def tornado_box(self, x: float, y: float, size_km: float, detail: str = "high", core: bool = False,
                     core_dx: float | None = None, core_km: float | None = None) -> None:
@@ -388,6 +389,8 @@ class Engine:
         "pc10" (~10 m) or "pc1" (~1 m), the finest on its own
         levels (tornado.DETAIL)."""
         from .tornado import TornadoZoom
+        if self.box_nests is not None:
+            raise ValueError("remove the fixed nests first (Domain tab): the tornado zoom cannot go inside them")
         if self.cyc_nests is not None:
             raise ValueError("turn the hurricane nests off first (Tropics tab): the tornado zoom cannot go inside them")
         self.tornado_clear()
@@ -406,7 +409,40 @@ class Engine:
             self.cyc_nests = None
         if dx and dx > 0:
             from .eyenest import CycloneNests
+            if self.box_nests is not None:
+                raise ValueError("remove the fixed nests first (Domain tab): a run has one chain of nests")
             self.cyc_nests = CycloneNests(self, dx, km)
+
+    def box_nest(self, x0: float, y0: float, x1: float, y1: float, dx: float) -> str:
+        """A fixed nest (boxnest.py) of about ``dx`` m over ground x0..x1, y0..y1 (m); a new spacing builds the
+        boxes there are again at it.  Returns its key."""
+        from .boxnest import BoxNests
+        bn = self.box_nests
+        if bn is not None and abs(bn.want_dx - min(self.env.grid.dx / 2.0, max(250.0, float(dx)))) > 1e-6:
+            keep = list(bn.to_json()["boxes"])
+            bn.clear()
+            self.box_nests = bn = None
+            bn = self.box_nests = BoxNests(self, dx)
+            for b in keep:
+                bn.add(b["x0"], b["y0"], b["x1"], b["y1"])
+        if bn is None:
+            bn = self.box_nests = BoxNests(self, dx)
+        try:
+            return bn.add(x0, y0, x1, y1)
+        finally:
+            if not bn.boxes:
+                self.box_nests_clear()
+
+    def box_nest_remove(self, key: str) -> None:
+        if self.box_nests is not None:
+            self.box_nests.remove(str(key))
+            if not self.box_nests.boxes:
+                self.box_nests_clear()
+
+    def box_nests_clear(self) -> None:
+        if self.box_nests is not None:
+            self.box_nests.clear()
+            self.box_nests = None
 
     def nest_patches(self) -> list:
         """The refinement nests' patches, every level (none without nests)."""
@@ -588,6 +624,47 @@ class Engine:
                     continue
                 getattr(p.state, n)[...] -= _on_levels(dp, self.env, p.env)    # a nest on its own levels: plain
         _clamp_vapour(st)
+        self._beta_balance()
+        self._radiative_cooling()
+
+    BETA_REFRESH = 600.0          # s between updates of a patch's Coriolis map (the grid and the patches move)
+
+    def _beta(self, p):
+        """Patch p's Coriolis by latitude (Environment.coriolis_map), set on its state and renewed every
+        BETA_REFRESH s or when the patch changes; returns (f - f0 on its u faces, on its v faces), f0 being the
+        reference column's, or None on an f-plane (no map, or Coriolis off)."""
+        import cupy as cp
+        from .environment import Environment
+        if self.env.f == 0.0 or self.env.latlon is None:
+            return None
+        env = p.env
+        key = (p.rect.i0, p.rect.j0, p.rect.nx, p.rect.ny, id(p.state))
+        c = getattr(p, "_beta", None)
+        if c is None or c[0] != key or abs(self.t - c[1]) >= self.BETA_REFRESH:
+            p.state.set_map_coriolis(f=Environment.coriolis_map(env, p.rect, t=self.t))
+            f0 = self.env.f
+            du = Environment.coriolis_map(env, p.rect, 1, 0, self.t) - f0
+            dv = Environment.coriolis_map(env, p.rect, 0, 1, self.t) - f0
+            p._beta = (key, self.t, cp.asarray(du, dtype=cp.float32)[None], cp.asarray(dv, dtype=cp.float32)[None])
+        return p._beta[2], p._beta[3]
+
+    def _beta_balance(self) -> None:
+        """Coriolis by latitude on a steady environment: the solver turns every patch's whole wind with its own f,
+        and the drift correction takes back the reference column's f0 turning of the environment's wind, so (f - f0)
+        times the environment's wind is left over: taken off here every step.  What stays is f on the storms' own
+        wind, the departure from the environment, as on the real (beta-plane) Earth, where the large-scale
+        pressure field balances the environment's wind at every latitude.  Over 500 km north-south at 20 N,
+        f - f0 is ~1e-5 /s: on a 5 m/s environment, ~4 m/s a day of spurious turning."""
+        import cupy as cp
+        for p in self.patches + self.nest_patches():
+            b = self._beta(p)
+            if b is None:
+                continue
+            ue = cp.asarray(np.asarray(p.env.u_env, dtype=np.float32))[:, None, None]
+            ve = cp.asarray(np.asarray(p.env.v_env, dtype=np.float32))[:, None, None]
+            st = p.state
+            st.u -= (self.dt * b[0] * ve).astype(st.u.dtype)          # du/dt = f v
+            st.v += (self.dt * b[1] * ue).astype(st.v.dtype)          # dv/dt = -f u
 
     def _ref_layer(self):
         """The reference column's boundary layer: (inside 0/1 per level, each level's air weight dz * rho), or None
@@ -891,6 +968,33 @@ class Engine:
                 p.storm_center = None             # positions in the grid frame restart
             p.renew_boundaries(self.t)
 
+    def shift_environment_wind(self, du, dv, why: str = "") -> None:
+        """The environment's (ground-relative) wind changed by du, dv per level (m/s) from now on -- the large-scale
+        flow under the storms changing (realsteer.py): the same increment on every patch, nest and the reference
+        column, as a grid-motion change does (_shift_winds), the boundary tables renewed."""
+        import cupy as cp
+        env = self.env
+        du, dv = np.asarray(du, dtype=np.float64), np.asarray(dv, dtype=np.float64)
+        env.u_ground = env.u_ground + du
+        env.v_ground = env.v_ground + dv
+        env._apply_motion(env.motion)
+        U = cp.asarray(du, dtype=cp.float32)[:, None, None]
+        V = cp.asarray(dv, dtype=cp.float32)[:, None, None]
+        for p in self.patches + self.nest_patches():
+            p.state.u += _on_levels(U, self.env, p.env).astype(p.state.u.dtype)
+            p.state.v += _on_levels(V, self.env, p.env).astype(p.state.v.dtype)
+        if self._ref is not None:
+            self._ref.u += U.astype(self._ref.u.dtype)
+            self._ref.v += V.astype(self._ref.v.dtype)
+        if self._ref_profile is not None:
+            self._ref_profile["u"] = self._ref_profile["u"] + U[:, 0, 0].astype(self._ref_profile["u"].dtype)
+            self._ref_profile["v"] = self._ref_profile["v"] + V[:, 0, 0].astype(self._ref_profile["v"].dtype)
+        for n in (self.nests.all_items() if self.nests else []):
+            n.sides = None
+        env._bsnap = None
+        for p in self.patches:
+            p.renew_boundaries(self.t)
+
     # -------------------------------------------------------- air masses
     def set_airmass(self, airmass) -> None:
         """Use a new set of boundaries / air masses from now on.  Running patches
@@ -987,19 +1091,37 @@ class Engine:
         v[...] = (v + my) / (1.0 + av * sv) - my
 
     def _ambient_keep(self):
-        """Hurricane runs: the share of the open sea's heat and moisture the steady environment takes away again
-        (1 - ocean.ambient below 1.5 km, fading to all of it by 2.5 km): the rest stays, so the open ocean
-        around a storm builds its scattered convection and outer rainbands (with all of it removed, nothing but
-        the core ever convected)."""
+        """Hurricane runs: the share of the reference column's theta / vapour drift taken off the patches, per level:
+        none below 1.5 km, fading to all of it by 2.5 km.  The open sea's heat and moisture all stay in the
+        boundary layer, as over the real ocean, where convection carries them up and radiation takes the heat away
+        (_radiative_cooling: the balance of the tropical atmosphere, Rotunno and Emanuel 1987).  Taken off, as the
+        old "open-ocean fuel" share did (0.3 kept by default), the sea fed nothing but the storm's core; that share
+        was a guess."""
         import cupy as cp
-        a = float(getattr(self.env.ocean, "ambient", 0.0) or 0.0)
-        if a <= 0.0:
-            return None
-        if getattr(self, "_keep", None) is None or self._keep[0] != a:
+        if getattr(self, "_keep", None) is None:
             z = np.asarray(self.env.z_h)
-            w = np.clip((2500.0 - z) / 1000.0, 0.0, 1.0)
-            self._keep = (a, cp.asarray(1.0 - a * w, dtype=cp.float32)[:, None, None])
-        return self._keep[1]
+            self._keep = cp.asarray(1.0 - np.clip((2500.0 - z) / 1000.0, 0.0, 1.0), dtype=cp.float32)[:, None, None]
+        return self._keep
+
+    RAD_TAU = 12.0 * 3600.0       # s: the Newtonian cooling's time scale (Rotunno and Emanuel 1987)
+    RAD_MAX = 2.0 / 86400.0       # K/s: its largest rate, the clear tropical sky's ~2 K a day
+
+    def _radiative_cooling(self) -> None:
+        """Hurricane runs without a radiation scheme: radiation as idealized hurricane models have it (Rotunno and
+        Emanuel 1987, CM1's): theta relaxed to the environment's sounding over RAD_TAU, at most RAD_MAX either way.
+        It balances the open sea's heat (all kept, _ambient_keep) as radiation does over the real ocean, so the
+        environment stays near its sounding while the sea's fuel builds convection and rainbands everywhere."""
+        if getattr(self.env, "ocean", None) is None or self._ref_profile is None:
+            return
+        su = self.env.suite
+        if su and (su.get("ra_lw_physics") or su.get("ra_sw_physics")):
+            return                                               # a real radiation scheme does it
+        import cupy as cp
+        prof = self._ref_profile["thp"][:, None, None]
+        for p in self.patches + self.nest_patches():
+            st = p.state
+            d = st.thp - _on_levels(prof, self.env, p.env)
+            st.thp -= (self.dt * cp.clip(d / self.RAD_TAU, -self.RAD_MAX, self.RAD_MAX)).astype(st.thp.dtype)
 
     def _sea_surface(self, st, p, dt: float | None = None) -> None:
         """Hurricane runs (env.ocean): the sea's drag and heat and moisture fluxes over water, the land cover's
@@ -2233,6 +2355,8 @@ class Engine:
             self.manage()
             self._next_manage = self.t + self.opt.manage_interval
             self._follow_step()
+            if self.box_nests is not None:
+                self.box_nests.update()             # the domain may have moved: the fixed nests with it
             if self.nests:
                 self.nests.manage()
         if self.t >= self._next_checkpoint and self.patches:
@@ -2648,6 +2772,7 @@ class Engine:
             "nests": self.nests.to_json() if self.nests else [],
             "tornado": self.tornado.to_json() if self.tornado is not None else None,
             "cyclone_nests": self.cyc_nests.to_json() if self.cyc_nests is not None else None,
+            "box_nests": self.box_nests.to_json() if self.box_nests is not None else None,
             "large_scale": self.ls.describe() if self.ls is not None else None,
             "grid_motion": list(self.env.motion),
             "follow": ({"every": self.opt.follow_interval, "next": self._next_follow,

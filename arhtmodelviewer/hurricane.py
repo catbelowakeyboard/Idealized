@@ -311,7 +311,6 @@ class Ocean:
         self.mld = max(10.0, float(mld))
         self.wake_cap = 4.0 * (50.0 / self.mld) ** 0.5 + 1.0          # 5 K for 50 m, 3.8 K for 100 m, 9 K for 12 m
         self.ref_sst_k = 273.15 + float(ref_sst_c if ref_sst_c is not None else 29.0)
-        self.ambient = 0.0             # share of the open sea's fuel the environment keeps (Engine._ambient_keep)
         self._next_wake = 0.0
         self.u10 = {}                                                  # patch id -> last 10 m wind (cupy)
 
@@ -445,16 +444,17 @@ def vortex_tables(env, vmax: float, rmw: float, r0: float, depth: float = 11000.
 
 
 def apply_vortex(patch, x: float, y: float, vmax: float, rmw: float, r0: float, rh: float = 0.9) -> float:
-    """Add the seed vortex centred at ground (x, y) to a patch: its winds (cyclonic for the hemisphere of
-    env.f), its warm core and the mass that balances it (the surface low), and a moist envelope (relative
+    """Add the seed vortex centred at ground (x, y) to a patch: its winds (cyclonic for its own hemisphere,
+    balanced on its own latitude's f), its warm core and the mass that balances it (the surface low), and a moist envelope (relative
     humidity raised to ``rh`` from 1 to 8 km inside 0.6 r0, as a pre-genesis disturbance has).  Returns the
     central pressure fall (hPa)."""
     import cupy as cp
     from gpuwm.core.diagnostics import update_diagnostics
     from gpuwm.core.state import DTYPE
     env, st = patch.env, patch.state
-    sign = 1.0 if env.f >= 0.0 else -1.0
-    r, V, TH = vortex_tables(env, vmax, rmw, r0)
+    f = float(np.ravel(env.coriolis_at(np.array([x]), np.array([y])))[0])     # its own latitude's
+    sign = 1.0 if f >= 0.0 else -1.0
+    r, V, TH = vortex_tables(env, vmax, rmw, r0, f=f)
     nz = env.grid.nz
     rt = cp.asarray(r)
 

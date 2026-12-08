@@ -354,13 +354,17 @@ class Nest:
     def to_json(self) -> dict:
         d = self.patch.to_json()
         d.update(ratio=self.ratio, dx=self.patch.env.grid.dx, track=self.track_id,
-                 level=getattr(self.patch, "nest_level", 1), pinned=self.pin is not None, hand=self.hand)
+                 level=getattr(self.patch, "nest_level", 1), pinned=self.pin is not None, hand=self.hand,
+                 pin=None if self.pin is None else str(self.pin))
         return d
 
 
 def _pin_label(pin) -> str:
-    """What a pinned nest is kept on, for the Log: the tornado zoom (tornado.py) or a cyclone (eyenest.py)."""
+    """What a pinned nest is kept on, for the Log: the tornado zoom (tornado.py), a cyclone (eyenest.py) or a box
+    drawn on the domain (boxnest.py)."""
     k = str(pin)
+    if k.startswith("box"):
+        return f"fixed nest {k[len('box'):]}"
     if k.startswith("cyclone"):
         return f"cyclone {k[len('cyclone'):]}"
     return "the vortex core" if k == "core" else "the tornado zoom"
@@ -412,17 +416,22 @@ class Nests:
                 return p
         return None
 
-    def _side_cells(self) -> int:
-        """The nest's side in parent cells (a multiple of 4, so its own side is too)."""
-        n = int(round(self.size_km * 1000.0 / self.base.grid.dx))
+    def _cells(self, metres: float) -> int:
+        """A side of ``metres`` in parent cells (a multiple of 4, so the nest's own side is too)."""
+        n = int(round(metres / self.base.grid.dx))
         return max(8, -(-n // 4) * 4)
 
-    def _parent_rect_at(self, x: float, y: float) -> Rect:
-        """The parent cells of a nest centred on ground point (x, y)."""
+    def _side_cells(self) -> int:
+        """The nest's side in parent cells."""
+        return self._cells(self.size_km * 1000.0)
+
+    def _parent_rect_at(self, x: float, y: float, w: float | None = None, h: float | None = None) -> Rect:
+        """The parent cells of a nest centred on ground point (x, y): the level's square, or a w x h m box."""
         dx = self.base.grid.dx
         ox, oy = self.engine.env.offset
-        n = self._side_cells()
-        return Rect(int(round((x - ox) / dx - n / 2)), int(round((y - oy) / dx - n / 2)), n, n)
+        nx = self._side_cells() if w is None else self._cells(w)
+        ny = self._side_cells() if h is None else self._cells(h)
+        return Rect(int(round((x - ox) / dx - nx / 2)), int(round((y - oy) / dx - ny / 2)), nx, ny)
 
     def _fit(self, pr: Rect, parent_id=None) -> tuple[Rect, Patch] | None:
         """``pr`` moved (not resized) to fit inside the patch it most overlaps, with PARENT_MARGIN."""
@@ -724,15 +733,17 @@ class Nests:
         a pinned nest whose pin is gone is dropped."""
         for n in [n for n in self.items if n.pin is not None and n.pin not in self.pins]:
             self.drop(n, f"{_pin_label(n.pin)}: no longer there")
-        side = self._side_cells() * self.base.grid.dx
-        for key, (x, y) in list(self.pins.items()):
+        for key, (x, y, *wh) in list(self.pins.items()):          # (x, y) or a box's (x, y, w, h) m
+            pr = self._parent_rect_at(x, y, *wh)
             n = next((m for m in self.items if m.pin == key), None)
             if n is None:
-                self.place(self._parent_rect_at(x, y), None, pin=key)
+                self.place(pr, None, pin=key)
                 continue
+            side = max(pr.nx, pr.ny) * self.base.grid.dx
             d = n.patch.to_json()
-            if math.hypot(x - 0.5 * (d["x0"] + d["x1"]), y - 0.5 * (d["y0"] + d["y1"])) > self.replace_pin * side:
-                self.place(self._parent_rect_at(x, y), None, old=n)
+            off = math.hypot(x - 0.5 * (d["x0"] + d["x1"]), y - 0.5 * (d["y0"] + d["y1"]))
+            if off > self.replace_pin * side or (n.parent_rect().nx, n.parent_rect().ny) != (pr.nx, pr.ny):
+                self.place(pr, None, old=n)
 
     def _manage_inner(self) -> None:
         """One nest in each outer nest that has run INNER_MIN_AGE, on its UH03 maximum when that is a mesocyclone

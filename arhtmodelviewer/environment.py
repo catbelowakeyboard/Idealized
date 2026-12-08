@@ -131,16 +131,6 @@ class PhysicsOptions:
     graupel_echo: float = 1.0
     landuse: int = 10               # MODIS-IGBP category (10 = grasslands)
     soil_type: int = 6              # STATSGO category (6 = loam)
-    # A cumulus scheme for the built-in core (hurricane mode's Tropics tab): WRF cu_physics, 0 = none, 1 =
-    # Kain-Fritsch.  Used only on grids coarser than CUMULUS_MIN_DX (finer ones resolve the convection themselves)
-    # and never with a suite (a suite brings its own).  Kain-Fritsch needs no PBL scheme or surface fluxes.
-    cu_physics: int = 0
-
-
-# Cumulus schemes the built-in core can take (WRF numbers): only those that run without a PBL scheme and the
-# surface stack's fluxes, which the built-in core does not have
-CUMULUS = {0: "Off", 1: "Kain-Fritsch"}
-CUMULUS_MIN_DX = 3000.0           # m: a cumulus scheme runs only on grids coarser than this
 
 
 # Every microphysics scheme ArWen (gpuwm 2.9.2) runs, by WRF number.
@@ -305,18 +295,9 @@ class Environment:
                 if sw.get("scalar_pblmix"):
                     sw["scalar_pblmix"] = 0
             cfg = dataclasses.replace(cfg, **sw)
-        elif bc == "specified" and self.cumulus_on():
-            # the patches only: the periodic reference / spin-up columns stand for the undisturbed environment
-            cfg = dataclasses.replace(cfg, cu_physics=int(ph.cu_physics))
         if self.terrain is not None and bc == "specified":
             cfg = dataclasses.replace(cfg, terrain_opt=1)        # 3-D base state (the reference column stays flat)
         return validate_run_config(cfg)
-
-    def cumulus_on(self) -> bool:
-        """Whether the built-in core runs PhysicsOptions.cu_physics on this grid: a scheme chosen, no suite, and a
-        grid coarser than CUMULUS_MIN_DX (the nests and finer grids resolve the convection)."""
-        return bool(not self.suite and int(self.physics.cu_physics) in CUMULUS and int(self.physics.cu_physics)
-                    and self.grid.dx > CUMULUS_MIN_DX)
 
     def surface_temperature(self) -> float:
         return float(self.theta_f(np.array([0.0]))[0] * (float(self.sounding.psfc) / P0) ** KAPPA)
@@ -376,6 +357,23 @@ class Environment:
         x = (rect.i0 + np.arange(rect.nx + sx) + (0.0 if sx else 0.5)) * dx + ox
         y = (rect.j0 + np.arange(rect.ny + sy) + (0.0 if sy else 0.5)) * dx + oy
         return np.meshgrid(x, y)
+
+    def coriolis_at(self, X, Y):
+        """The Coriolis parameter f = 2 Omega sin(latitude) (1/s) at ground points, from the map's own latitude: 0 at
+        the equator, changing sign across it, largest at the poles.  Its change with latitude (beta) is what makes a
+        cyclone drift poleward and west on its own.  The run's single f with no map, 0 with Coriolis off."""
+        if not self.physics.coriolis:
+            return np.zeros(np.shape(X))
+        if self.latlon is None:
+            return np.full(np.shape(X), self.f)
+        lat, _ = self.latlon(X, Y)
+        return 2.0 * OMEGA * np.sin(np.radians(np.asarray(lat, dtype=np.float64)))
+
+    def coriolis_map(self, rect, sx: int = 0, sy: int = 0, t: float | None = None):
+        """coriolis_at over a patch's mass points (sx = sy = 0) or u / v faces, on this environment's own grid (a
+        nest's FineEnv included: called unbound, so its finer dx places the points)."""
+        X, Y = Environment.ground_xy(self, rect, sx, sy, t)
+        return self.coriolis_at(X, Y)
 
     # ----------------------------------------------------------- grid motion
     def offset_at(self, t: float):
@@ -697,8 +695,8 @@ class Environment:
         tk = getattr(self, "tke_profile", None)          # the spun-up environment's turbulence (Engine.spin_up)
         if tk is not None and getattr(s, "tke", None) is not None and s.tke.shape[0] == len(tk):
             s.tke[...] = cp.asarray(tk, dtype=s.tke.dtype)[:, None, None]
-        if self.f != 0.0:
-            s.set_map_coriolis(f=np.full((cfg.ny, cfg.nx), self.f),
+        if self.f != 0.0:                                # by latitude when placed (Engine._beta keeps it so)
+            s.set_map_coriolis(f=self.coriolis_map(rect) if rect is not None else np.full((cfg.ny, cfg.nx), self.f),
                                e=np.zeros((cfg.ny, cfg.nx)))
         if self.needs_driver(cfg):
             self.attach_physics(s, cfg, rect)

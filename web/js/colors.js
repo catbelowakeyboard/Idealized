@@ -216,6 +216,23 @@ DEFAULT_PALETTES.w = { units: 'm/s', stops: wfStops('uh', v => v / 10) };
 // the IR: WeatherFront's by default; the Tropical Tidbits and College of DuPage tables stay in the menu
 if (DEFAULT_PALETTES.ir) BUILTIN_PALETTES.ir.unshift({ key: 'builtin:ir-tt', name: 'Tropical Tidbits IR', pal: DEFAULT_PALETTES.ir });
 DEFAULT_PALETTES.ir = { units: '°C', stops: wfStops('ir') };
+// the other simulated satellite pictures (satellite.py)
+const rgbStops = s => s.map(([v, r, g, b, a = 255]) => ({ v, c: [r, g, b, a] }));
+// visible: cloud brightness, clear sky see-through (the satellite basemap under it), thick shaded tops grey
+DEFAULT_PALETTES.vis = { units: '', stops: rgbStops([[0, 255, 255, 255, 0], [0.05, 236, 239, 243, 45],
+  [0.2, 205, 209, 215, 175], [0.35, 186, 190, 196, 255], [0.6, 222, 224, 228], [0.85, 247, 248, 249], [1, 255, 255, 255]]) };
+// water vapour: the classic enhancement, moist and cold white-purple-blue-green, dry and warm grey-orange-brown
+DEFAULT_PALETTES.wv = { units: '°C', stops: rgbStops([[-90, 240, 232, 248], [-80, 150, 70, 175], [-70, 45, 70, 205],
+  [-60, 30, 145, 75], [-50, 125, 205, 135], [-42, 246, 246, 246], [-35, 178, 178, 178], [-27, 150, 112, 72],
+  [-18, 232, 132, 32], [-8, 110, 60, 25]]) };
+// passive microwave, NRL-style: ice scattering (cold) dark red-red-yellow, the warm sea and rain-free sky green-blue
+DEFAULT_PALETTES.mw89 = { units: 'K', stops: rgbStops([[80, 70, 0, 0], [120, 160, 0, 0], [160, 240, 30, 20],
+  [190, 255, 140, 0], [215, 255, 238, 40], [235, 60, 200, 60], [250, 40, 200, 220], [265, 40, 90, 220],
+  [280, 35, 25, 120], [295, 70, 70, 90]]) };
+// 37 GHz: the cold sea dark blue, rain's emission (the low-level rainbands and eyewall) cyan-green-yellow-red
+DEFAULT_PALETTES.mw37 = { units: 'K', stops: rgbStops([[150, 10, 10, 60], [170, 30, 40, 140], [190, 40, 120, 220],
+  [210, 40, 200, 200], [230, 60, 210, 80], [245, 240, 230, 50], [260, 250, 140, 30], [275, 230, 40, 40],
+  [290, 255, 200, 220]]) };
 
 // the severe parameters on WeatherFront's tables (its colour bars, sampled 2026-12-06): CAPE (both parcels) its MLCAPE
 // one, 0-3 km SRH its SRH one (the same bar as 0-1 km), SCP the STP ramp at SCP's steps (1, 4, 8, 12, 16, 20, 30, 50)
@@ -242,7 +259,7 @@ const PRODUCT_PALETTE = {
   cref: 'dbz', ref1km: 'dbz', reflow: 'dbz', etops: 'etops', mrmsref: 'dbz', mrmsbase: 'dbz', mrmsvel: 'vel', simvel: 'vel', simsrv: 'vel', REF: 'dbz', VEL: 'vel', SRV: 'vel', SW: 'sw', ZDR: 'zdr', RHO: 'cc',
   thp: 'thp', wmax: 'w', uh25: 'uh', wspd: 'wspd', wspd1km: 'wspd',
   vort: 'vort', uhtrack: 'uh', uhtrack30: 'uh', windtrack: 'wspd',
-  ir: 'ir', sst: 'sst', slp: 'slp', wind10: 'hwind', efswath: 'ef',
+  ir: 'ir', vis: 'vis', wv: 'wv', mw89: 'mw89', mw37: 'mw37', sst: 'sst', slp: 'slp', wind10: 'hwind', efswath: 'ef',
   t2m: 't2m', td2m: 'td2m', rh2m: 'rh', wspd10: 'mph', gust: 'mph', mslp_wind: 'mph', uh03: 'uh03', qpf: 'qpf',
   sbcape: 'cape', mlcape: 'cape', srh3: 'srh', scp: 'scp',
   cref_uh: 'dbz', cref_uhtrack: 'dbz', simref: 'dbz', simref_uhtrack: 'dbz', simref_uhtrack30: 'dbz', simref_uh: 'dbz',

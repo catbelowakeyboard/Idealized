@@ -22,13 +22,17 @@ const Trop = (() => {
     $('hurDomain').value = h.domain_km ?? 900;
     $('hurDomainY').value = h.domain_km_y ?? h.domain_km ?? 900;
     $('hurWake').checked = h.wake !== false;
-    $('hurAmbient').value = h.ambient ?? 0.3;
     $('hurPush').checked = h.core_pushes !== false;
     $('hurPushEvery').value = h.push_every_min ?? 10;
     $('hurPushUntil').value = h.push_until_kt ?? 64;
     $('hurFixEvery').value = h.fix_every_s ?? 60;
     $('hurCheap').checked = !!h.cheap;
-    $('hurCumulus').value = [...$('hurCumulus').options].some(o => o.value === String(h.cumulus ?? 0)) ? String(h.cumulus ?? 0) : '0';
+    const sr = h.steer || {};
+    $('hurSteerOn').checked = !!sr.on;
+    $('hurSteerSrc').value = sr.source === 'era5' ? 'era5' : 'gfs';
+    steerCycles();
+    if (sr.base) { $('hurSteerDate').value = sr.base.slice(0, 10); $('hurSteerCycle').value = String(+sr.base.slice(11, 13)); }
+    $('hurSteerFh').value = sr.fh ?? 0;
     syncFrameEvery();
     $('hurNestOn').checked = (h.nest_dx || 0) > 0;
     if (h.nest_dx > 0) $('hurNestDx').value = h.nest_dx;
@@ -41,7 +45,6 @@ const Trop = (() => {
     }
     domainInfo();
     nestInfo();
-    cumulusInfo();
     render();
   }
 
@@ -50,20 +53,33 @@ const Trop = (() => {
   function read() {
     return { on: $('hurOn').checked, sst_seed: Math.round(num('hurSeed', 1, 2 ** 31 - 1, 1)), sst_offset: num('hurOffset', -4, 3, 0),
       mld: num('hurMld', 10, 150, 50), domain_km: num('hurDomain', 200, Infinity, 900),
-      domain_km_y: num('hurDomainY', 200, Infinity, 900), wake: $('hurWake').checked, ambient: num('hurAmbient', 0, 1, 0.3),
+      domain_km_y: num('hurDomainY', 200, Infinity, 900), wake: $('hurWake').checked,
       core_pushes: $('hurPush').checked, push_every_min: num('hurPushEvery', 2, 60, 10), push_until_kt: num('hurPushUntil', 20, 140, 64),
-      fix_every_s: num('hurFixEvery', 10, 600, 60), cheap: $('hurCheap').checked,
-      cumulus: parseInt($('hurCumulus').value, 10) || 0, ...nestAsk() };
+      fix_every_s: num('hurFixEvery', 10, 600, 60), cheap: $('hurCheap').checked, ...nestAsk(), steer: steerAsk() };
   }
 
-  // the cumulus scheme runs only on grids coarser than 3 km (environment.CUMULUS_MIN_DX): say so when it will be off
-  function cumulusInfo() {
-    const g = S.defaults && S.defaults.grids[$('grid').value];
-    const el = $('hurCumulusInfo');
-    const off = !!g && $('hurCumulus').value !== '0' && g.dx <= 3000;
-    el.classList.toggle('hidden', !off);
-    if (off) el.textContent = `Off on the ${g.label} grid: the cumulus scheme runs only on grids coarser than 3 km ` +
-      '(pick 5, 9 or 12 km for it). This grid resolves the convection itself.';
+  // ---------------------------------------------------------------- real steering (realsteer.py)
+  const pad2 = n => String(n).padStart(2, '0');
+  function steerCycles() {
+    const gfs = $('hurSteerSrc').value === 'gfs', sel = $('hurSteerCycle'), keep = sel.value;
+    const hours = gfs ? [0, 6, 12, 18] : Array.from({ length: 24 }, (_, h) => h);
+    sel.innerHTML = hours.map(h => `<option value="${h}">${pad2(h)}Z</option>`).join('');
+    sel.value = hours.includes(+keep) ? keep : '0';
+    $('hurSteerDateLab').textContent = gfs ? 'Run date (UTC)' : 'Date (UTC)';
+    $('hurSteerCycleLab').textContent = gfs ? 'Cycle (UTC)' : 'Time (UTC)';
+    $('hurSteerDate').min = gfs ? '2021-01-01' : '1940-01-01';
+    $('hurSteerFh').max = gfs ? 120 : 72;
+    if (!$('hurSteerDate').value) $('hurSteerDate').value = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  }
+  function steerAsk() {
+    return { on: $('hurSteerOn').checked, source: $('hurSteerSrc').value,
+             base: `${$('hurSteerDate').value}T${pad2(+$('hurSteerCycle').value)}:00:00Z`,
+             fh: Math.round(num('hurSteerFh', 0, $('hurSteerSrc').value === 'gfs' ? 120 : 72, 0)) };
+  }
+  function steerShow() { $('hurSteerRow').classList.toggle('hidden', !$('hurSteerOn').checked); }
+  function steerPreview() {
+    const a = steerAsk();
+    Init.preview({ source: a.source, date: a.base.slice(0, 10), cycle: +a.base.slice(11, 13), hour: a.fh, product: 'mslp_wind' });
   }
 
   // the hurricane nest (eyenest.py): off (nest_dx 0) or about nest_dx m, a nest_km box
@@ -392,8 +408,7 @@ const Trop = (() => {
       $('grid').dispatchEvent(new Event('change'));
       domainInfo();
     };
-    $('grid').addEventListener('change', () => { domainInfo(); nestInfo(); cumulusInfo(); });
-    $('hurCumulus').addEventListener('change', cumulusInfo);
+    $('grid').addEventListener('change', () => { domainInfo(); nestInfo(); });
     for (const id of ['hurNestOn', 'hurNestDx', 'hurNestKm']) $(id).onchange = nestLive;
     for (const id of ['hurNestDx', 'hurNestKm']) $(id).addEventListener('input', nestInfo);
     $('hurShape').onchange = () => {
@@ -409,6 +424,10 @@ const Trop = (() => {
     $('tsFromLow').onclick = sstUnderFirstLow;
     $('hurShowSst').onclick = togglePreview;
     $('hurNewSeed').onclick = newSeed;
+    $('hurSteerSrc').addEventListener('change', steerCycles);
+    $('hurSteerOn').addEventListener('change', steerShow);
+    $('hurSteerPreview').onclick = steerPreview;
+    steerCycles(); steerShow();
     for (const id of ['hurSeed', 'hurOffset']) $(id).onchange = () => { if (previewOn()) drawPreview(); };
     $('toolLow').onclick = () => setTool('tclow');
     // seed sizes: (RMW, circulation) km; Large needs room, so the domain grows to hold it

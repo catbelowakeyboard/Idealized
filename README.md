@@ -133,7 +133,7 @@ files changed (web\), every open page offers **Reload** instead; the run goes on
    hodograph and severe-weather parameters.
 2. In **Domain**, choose the map centre, start time, grid and domain mode.
    Grids run from 12 km to 100 m. The 12 and 5 km grids suit large domains and quick
-   looks only: without a cumulus scheme they do not resolve convection, so storms
+   looks only: there is no cumulus scheme, so they do not resolve convection and storms
    come out broad and weak and may die early. Use 3 km or finer for storm structure.
    A fixed-size domain follows storms without growing; unlimited mode manages
    storm-following patches that can grow, move, merge and retire.
@@ -195,12 +195,8 @@ composite and 1 km reflectivity in each frame, plus the run-max swaths. With no 
 radar fields (no tornado detection or debris). The model is unchanged. Measured at 5 km: 170 -> 182x with
 1-minute frames, 145 -> 161x with a frame every step.
 
-**Cumulus scheme** (Tropics tab): Off or Kain-Fritsch (WRF `cu_physics = 1`). It handles the convection a
-coarse grid cannot resolve, so it runs only on grids coarser than 3 km (5, 9 and 12 km). On 3 km and finer
-grids, and in the hurricane nests, it is off and the run's notes say so. It applies to the storm domain, not
-to the undisturbed reference column. Its rain counts in Total precipitation but not in the reflectivity.
-Kain-Fritsch is the one scheme offered because it needs no PBL scheme or surface fluxes, which the built-in
-core that hurricane mode runs does not have.
+**No cumulus scheme** in the built-in core (hurricane mode included): convection is explicit on every grid.
+Only the physics suites that carry Kain-Fritsch (WRF `cu_physics = 1`) run it, on grids of 3 km and coarser.
 
 ## Sounding and hodograph editing
 

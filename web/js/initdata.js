@@ -208,6 +208,21 @@ const Init = (() => {
     } catch (e) { $('idStatus').textContent = 'Could not reach NOAA’s archive: ' + e.message; }
   }
 
+  // another tab's preview (the Tropics tab's real steering): that source, time and map, shown on the map now
+  function preview(o) {
+    $('idSource').value = o.source === 'era5' ? 'era5' : 'gfs';
+    cycles();
+    $('idDate').value = o.date;
+    $('idCycle').value = String(o.cycle);
+    $('idHour').value = Math.min(o.hour || 0, lastHour());
+    if (o.product && ENTRY[o.product]) $('idProduct').value = o.product;
+    st.dated = true;
+    showHour();
+    store();
+    if (st.on) return render();
+    return setOn(true);
+  }
+
   // ------------------------------------------------------------ hooks
   // drawFrame's: true while the real data owns the map
   function showing() { return st.on; }
@@ -258,7 +273,7 @@ const Init = (() => {
     $('idLatest').addEventListener('click', latest);
   }
 
-  return { init, showing, composeKey, draw, render };
+  return { init, showing, composeKey, draw, render, preview };
 })();
 
 window.Init = Init;

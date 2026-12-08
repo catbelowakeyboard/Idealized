@@ -38,6 +38,11 @@ CODECS = {
     "efswath": (2.0, 1.0, "m/s", "EF swath: the tornadoes' run-max wind (grids of 200 m or finer)"),
     # hurricane runs (hurricane.py)
     "ir": (1.5, 166.0, "C", "Simulated IR satellite (10.3 um)"),
+    # satellite.py
+    "vis": (250.0, 1.0, "", "Simulated visible satellite (cloud brightness)"),
+    "wv": (1.5, 166.0, "C", "Simulated water vapour satellite (6.2 um)"),
+    "mw89": (1.0, -80.0, "K", "Simulated 89 GHz microwave (H)"),
+    "mw37": (1.0, -80.0, "K", "Simulated 37 GHz microwave (H)"),
     "sst": (7.0, 1.0, "C", "Sea-surface temperature"),
     "slp": (1.6, -1407.0, "hPa", "Sea-level pressure"),
     "wind10": (2.0, 1.0, "m/s", "10 m wind (1-min sustained)"),
@@ -62,7 +67,7 @@ CODECS = {
 
 # hurricane cheap mode (Tropics tab): the map products a frame keeps -- IR, the SST, surface theta' (cold pools), the
 # winds, composite and 1 km reflectivity
-CHEAP_PRODUCTS = frozenset({"ir", "sst", "thp", "wind10", "wspd", "wspd1km", "cref", "ref1km"})
+CHEAP_PRODUCTS = frozenset({"ir", "vis", "wv", "mw89", "mw37", "sst", "thp", "wind10", "wspd", "wspd1km", "cref", "ref1km"})
 
 TRACK_TILE = 64
 
@@ -349,10 +354,6 @@ def rain_rate(patch):
     else:
         rq = cp.maximum(q[0], 0.0) / st.alt[0]                        # kg/m3
         rate = rq * 36.34 * (1.0e-3 * rq) ** 0.1364
-    # a cumulus scheme's own rain (hurricane mode's Kain-Fritsch): gpuwm's persistent convective rate, mm/s
-    cu = getattr(getattr(st, "physics", None), "cu_pratec", None)
-    if cu is not None and cu.shape == rate.shape:
-        rate = rate + cp.maximum(cu, 0.0).astype(rate.dtype, copy=False)
     return rate
 
 
@@ -608,6 +609,14 @@ def patch_products(patch, fields=None, *, proj=None, only=None) -> dict:
             out["ir"] = _encode_device(hurricane.ir_brightness(patch), "ir")
         except Exception:                                # a state without what it needs: no IR, never no frame
             log.debug("no IR for patch %s", patch.id, exc_info=True)
+    from . import satellite
+    for name, make in (("vis", satellite.visible), ("wv", satellite.water_vapour),
+                       ("mw89", lambda p: satellite.microwave(p, 89)), ("mw37", lambda p: satellite.microwave(p, 37))):
+        if want(name):
+            try:
+                out[name] = _encode_device(make(patch), name)
+            except Exception:
+                log.debug("no %s for patch %s", name, patch.id, exc_info=True)
     ocean = getattr(env, "ocean", None)
     if ocean is not None:
         if want("sst"):

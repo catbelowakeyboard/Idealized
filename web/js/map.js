@@ -187,7 +187,7 @@ class MapView {
   // two quick taps a double click.  shiftLatch (the map bar's Shift button on a touch screen) stands in for a
   // held Shift key.
   _bind() {
-    const c = this.canvas, TOOLS = ['zone', 'fire', 'volume', 'tornado'];
+    const c = this.canvas, TOOLS = ['zone', 'fire', 'volume', 'tornado', 'boxnest'];
     const PAINT = ['brush', 'coldbrush', 'inflowbrush'];     // tools that paint a stroke (or, the last two, click a spot)
     const pts = new Map();                                   // pointerId -> [px, py], the pointers down
     const local = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -396,7 +396,7 @@ class MapView {
       g.beginPath(); this._drag.path.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke(); g.restore();
     }
     // zone drag preview
-    if (this._drag && (this.tool === 'zone' || this.tool === 'fire' || this.tool === 'volume' || this.tool === 'tornado') && this._drag.ex !== undefined) {
+    if (this._drag && (this.tool === 'zone' || this.tool === 'fire' || this.tool === 'volume' || this.tool === 'tornado' || this.tool === 'boxnest') && this._drag.ex !== undefined) {
       const d = this._drag;
       g.strokeStyle = '#f2b84b'; g.setLineDash([5, 4]); g.lineWidth = 1.5;
       g.strokeRect(Math.min(d.x, d.ex), Math.min(d.y, d.ey), Math.abs(d.ex - d.x), Math.abs(d.ey - d.y));

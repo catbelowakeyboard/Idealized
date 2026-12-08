@@ -1465,6 +1465,10 @@ class Handler(BaseHTTPRequestHandler):
                 sim.command("move_nest", **body)
             elif path == "/api/run/nest/add":
                 sim.command("add_nest", **body)
+            elif path == "/api/run/boxnest":
+                sim.command("box_nest", **body)
+            elif path == "/api/run/boxnest/remove":
+                sim.command("box_nest_remove", **body)
             elif path == "/api/run/tornado":
                 sim.command("tornado_box", **body)
             elif path == "/api/run/tornado/detail":

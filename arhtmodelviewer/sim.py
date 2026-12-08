@@ -113,13 +113,16 @@ DEFAULT_SETTINGS = {
     # (genesis sooner); "fix_every_s": model seconds between cyclone fixes (centre, wind, pressure, category);
     # "cheap": frames keep only products.CHEAP_PRODUCTS, and without radars no radar fields are built;
     # "nest_dx" (m, 0 off) / "nest_km": a finer box kept on each cyclone (eyenest.py);
-    # "cumulus": the built-in core's cumulus scheme (WRF cu_physics, environment.CUMULUS; 0 off), grids over 3 km only;
     # "cyclones": the surface lows (seed vortices) placed for the next run
     "hurricane": {"on": False, "sst_seed": 1, "sst_offset": 0.0, "wake": True, "mld": 50.0, "domain_km": 900.0,
                   "domain_km_y": 900.0, "fix_every_s": CYCLONE_EVERY, "cheap": False,
-                  "core_pushes": True, "push_every_min": 10.0, "push_until_kt": 64.0, "ambient": 0.3,
-                  "nest_dx": 0.0, "nest_km": 250.0, "cumulus": 0},
+                  "core_pushes": True, "push_every_min": 10.0, "push_until_kt": 64.0,
+                  "nest_dx": 0.0, "nest_km": 250.0,
+                  # real steering (realsteer.py): the environment's wind from the GFS / ERA5 round the storm
+                  "steer": {"on": False, "source": "gfs", "base": "", "fh": 0}},
     "cyclones": [],
+    # fixed nests (boxnest.py): finer boxes drawn on the map (x0..y1 km), fixed to the domain, all of about dx m
+    "box_nests": {"dx": 500.0, "boxes": []},
 }
 EYEWALL_NO_TORNADO = 80000.0   # m from a cyclone's centre (or 4 x its radius of maximum wind) with no tornado detection
 # QLCS tornadoes (Simulation._tornado_ok): a circulation in a line of storms -- QLCS_UPDRAFTS live deep updrafts within
@@ -618,22 +621,7 @@ class Simulation:
                               "instead)")
         hc = self._hurricane()
         lat = self.proj.lat0
-        cu = 0
         if hc.get("on"):
-            from .environment import CUMULUS, CUMULUS_MIN_DX
-            try:
-                cu = int(hc.get("cumulus") or 0)
-            except (TypeError, ValueError):
-                cu = 0
-            if cu not in CUMULUS:
-                cu = 0
-            if cu and grid.dx <= CUMULUS_MIN_DX:
-                self.notes.append(f"{grid.label} grid: the {CUMULUS[cu]} cumulus scheme is off (it is for grids "
-                                  f"coarser than {CUMULUS_MIN_DX / 1000:g} km; this one resolves the convection)")
-            elif cu:
-                self.notes.append(f"{CUMULUS[cu]} cumulus scheme on: it rains out the convection the "
-                                  f"{grid.label} grid cannot resolve (its rain counts in the total precipitation, "
-                                  "not in the reflectivity)")
             if ph.get("suite"):
                 self.notes.append("hurricane mode runs the built-in core (its own sea surface fluxes): the physics "
                                   "suite is not used")
@@ -648,8 +636,7 @@ class Simulation:
                               mp_physics=self._microphysics(ph), suite=self._suite(ph), les=bool(ph.get("les")),
                               soil_moisture=float(ph.get("soil_moisture", 0.25)),
                               vegetation=float(ph.get("vegetation", 50.0)),
-                              graupel_echo=min(max(float(ph.get("graupel_echo", 1.0)), 0.0), 1.0),
-                              cu_physics=cu)
+                              graupel_echo=min(max(float(ph.get("graupel_echo", 1.0)), 0.0), 1.0))
         # the environment's winds on the model's grid at the storm area (_storm_lon); synoptic runs (the simulated
         # atmosphere, HRRR) make their winds on the grid themselves
         self._turn_lon = None if self._syn_cfg().get("on") else self._storm_lon()
@@ -813,6 +800,7 @@ class Simulation:
             if self.boundaries:
                 self.lows = join_at_lows(self.boundaries, 0.0, self._low_motion())
             self.env.airmass = self._airmasses()
+            self._steer_start()
             if self.engine.opt.drift_correction:
                 self.engine.spin_up()           # before any patch: the wind the model's mixing keeps
             elif not hc.get("on"):
@@ -827,6 +815,7 @@ class Simulation:
             self._add_zone(z)
         for n in s.get("nudgers", []) or []:
             self._plan_nudger(n)
+        self._box_nests_start()
         self.run_dir.mkdir(parents=True, exist_ok=True)
         (self.run_dir / "settings.json").write_text(json.dumps(self.settings, indent=1))
         self.status = "ready"
@@ -1109,7 +1098,8 @@ class Simulation:
     # for the next run)
     SETTINGS_COMMANDS = ("add_radar", "remove_radar", "plan_nudger", "remove_nudger_plan", "add_boundary",
                          "update_boundary", "remove_boundary", "set_auto", "set_low", "speed", "frame_interval",
-                         "radar_refine", "grid_motion", "cyclone_nest", "large_scale", "hook_slim", "outputs")
+                         "radar_refine", "grid_motion", "cyclone_nest", "large_scale", "hook_slim", "outputs",
+                         "box_nest", "box_nest_remove")
 
     def _handle(self, name, kw):
         if name == "add_storm":
@@ -1137,6 +1127,10 @@ class Simulation:
             self.engine.move_nest(int(kw.get("id", -1)), 1000.0 * float(kw["x"]), 1000.0 * float(kw["y"]))
         elif name == "add_nest":
             self.engine.add_nest(1000.0 * float(kw["x"]), 1000.0 * float(kw["y"]))
+        elif name == "box_nest":
+            self._box_nest_add(kw)
+        elif name == "box_nest_remove":
+            self._box_nest_remove(kw)
         elif name == "tornado_box":
             self.engine.tornado_box(1000.0 * float(kw["x"]), 1000.0 * float(kw["y"]), float(kw.get("size_km", 5.0)),
                                     str(kw.get("detail") or "high"), core=bool(kw.get("core")),
@@ -1954,6 +1948,7 @@ class Simulation:
                         self._mergers_step()
                         self._synoptic_step()
                         self._cyclones_step()
+                        self._steer_step()
                         if eng.patches and not (self._next_swath - SWATH_EVERY <= eng.t < self._next_swath):
                             self._update_swaths()           # (also when a rollback took the clock back)
                         # radar fields are refreshed at most every ~10 model seconds
@@ -2124,6 +2119,85 @@ class Simulation:
             threading.Thread(target=write, name="autosave", daemon=True).start()
 
     # ------------------------------------------------------------ hurricanes
+    # ------------------------------------------------------------ real steering (realsteer.py)
+    STEER_EVERY = 1800.0          # model s between the environment's wind taken again where the storm is
+
+    def _steer_spec(self):
+        hc = self._hurricane()
+        st = hc.get("steer") or {}
+        return st if hc.get("on") and st.get("on") else None
+
+    def _steer_profile(self, spec, t: float, x: float, y: float):
+        """The real wind (u, v on the model's levels) round ground point (x, y) at model time t."""
+        from . import realsteer
+        lat, lon = (float(a) for a in self.proj.inv(x, y))
+        x0, y0 = self.proj.fwd(lat, lon)
+        x1, y1 = self.proj.fwd(lat + 0.02, lon)
+        north = math.atan2(float(x1 - x0), float(y1 - y0))
+        m = self.settings.get("map") or {}
+        return realsteer.profile(spec, t, lat, lon, float(m.get("lat0", self.proj.lat0)),
+                                 float(m.get("lon0", self.proj.lon0)), self.env.z_h, north)
+
+    def _steer_where(self) -> tuple[float, float]:
+        """Where the steering is taken: the strongest tracked cyclone, else the first surface low, else the centre."""
+        live = [c for c in getattr(self, "cyclones", []) if c.get("active") and c.get("track")]
+        if live:
+            c = max(live, key=lambda c: c.get("vmax") or 0.0)
+            return float(c["x"]), float(c["y"])
+        cs = self.settings.get("cyclones") or []
+        return (float(cs[0]["x"]), float(cs[0]["y"])) if cs else (0.0, 0.0)
+
+    def _steer_start(self) -> None:
+        """Hurricane runs with real steering: the environment's wind at the start, the real one round the first
+        surface low (the download waits here once; a preview on the Weather tab has usually cached it)."""
+        from . import realsteer
+        self._steer_job, self._steer_next = None, self.STEER_EVERY
+        spec = self._steer_spec()
+        if spec is None:
+            return
+        try:
+            u, v = self._steer_profile(spec, 0.0, *self._steer_where())
+        except Exception as exc:
+            self.notes.append(f"real steering not used ({exc}): the sounding's winds instead")
+            return
+        self.env.u_ground, self.env.v_ground = np.asarray(u), np.asarray(v)
+        self.env._apply_motion(self.env.motion)
+        src, base, fh = realsteer.parse(spec)
+        self.notes.append(f"real steering from the {'GFS' if src == 'gfs' else 'ERA5'} ({base:%Y-%m-%d %HZ}"
+                          f"{f' +{fh:g} h' if fh else ''}), taken round the storm every "
+                          f"{self.STEER_EVERY / 60:.0f} min: {realsteer.summary(u, v, self.env.z_h)}")
+
+    def _steer_step(self) -> None:
+        """Every STEER_EVERY: the real wind round the storm now, fetched in the background (the model goes on), then
+        put on the environment (Engine.shift_environment_wind)."""
+        spec = self._steer_spec()
+        if spec is None:
+            return
+        eng, job = self.engine, getattr(self, "_steer_job", None)
+        if job is not None and job.get("done"):
+            self._steer_job = None
+            if job.get("error"):
+                eng.note("steer", f"real steering not updated: {job['error']}")
+            else:
+                from . import realsteer
+                u, v = job["uv"]
+                eng.shift_environment_wind(u - self.env.u_ground, v - self.env.v_ground)
+                if eng.t >= getattr(self, "_steer_said", 0.0):
+                    self._steer_said = eng.t + 3 * 3600.0
+                    eng.note("steer", f"real steering at +{eng.t / 3600:.1f} h: {realsteer.summary(u, v, self.env.z_h)}")
+        if self._steer_job is None and eng.t >= getattr(self, "_steer_next", self.STEER_EVERY):
+            self._steer_next = eng.t + self.STEER_EVERY
+            job = self._steer_job = {"done": False}
+            t, (x, y) = eng.t, self._steer_where()
+
+            def work():
+                try:
+                    job["uv"] = self._steer_profile(spec, t, x, y)
+                except Exception as exc:          # no internet, an hour not out yet: the old wind stays
+                    job["error"] = str(exc)
+                job["done"] = True
+            threading.Thread(target=work, name="realsteer", daemon=True).start()
+
     def _hurricane(self) -> dict:
         return {**DEFAULT_SETTINGS["hurricane"], **(self.settings.get("hurricane") or {})}
 
@@ -2155,12 +2229,12 @@ class Simulation:
         ref = float(sst.celsius(lat, lon))
         env.ocean = hur.Ocean(env, sst, env.latlon, land_fn, wake=bool(hc.get("wake", True)),
                               mld=float(hc.get("mld") or 50.0), ref_sst_c=ref)
-        env.ocean.ambient = min(max(float(hc.get("ambient", 0.3) or 0.0), 0.0), 1.0)
         self.engine.note("cyclone", f"hurricane mode: procedural SST map (seed {sst.seed}, offset {sst.offset:+.1f} C; "
                                     f"{ref:.1f} C under {'the first surface low' if cs else 'the map centre'}), "
-                                    "sea-state drag, evaporation and sensible heat over water"
+                                    "sea-state drag, evaporation and sensible heat over water (all of it kept; "
+                                    "radiation, without a radiation scheme, as 2 K/day Newtonian cooling)"
                                     + (f", a {env.ocean.mld:.0f} m mixed layer's cold wake" if env.ocean.wake else "")
-                                    + f"; f-plane at {env.physics.latitude:.1f} deg")
+                                    + ("; Coriolis by latitude (beta drift)" if env.f else "; no Coriolis"))
 
     def _add_cyclone(self, kw: dict) -> None:
         """A surface low: a balanced warm-core seed vortex (hurricane.apply_vortex) of vmax_kt at rmw_km, its
@@ -2190,6 +2264,8 @@ class Simulation:
         eng.hold_point = (x, y, 2.5 * rmw)
         if env.f == 0.0:
             eng.note("cyclone", "no Coriolis: the surface low spins down instead of organising (Physics tab)")
+        elif abs(float(np.ravel(env.coriolis_at(np.array([x]), np.array([y])))[0])) < 2.0 * 7.292e-5 * math.sin(math.radians(5.0)):
+            eng.note("cyclone", "within 5 deg of the equator: too little Coriolis for a cyclone to organise")
 
     def _cyclones_step(self) -> None:
         """Every CYCLONE_EVERY s: each surface low's centre (lowest smoothed surface pressure near where its
@@ -2276,6 +2352,41 @@ class Simulation:
                 eng.note("nest", f"hurricane nests not placed: {exc}")
                 return
         eng.cyc_nests.follow(self.cyclones)
+
+    def _box_nest_add(self, kw: dict) -> None:
+        """A fixed nest drawn on the map (x0..x1, y0..y1 km, dx m), during the run; kept in the run's settings."""
+        b = [1000.0 * float(kw[k]) for k in ("x0", "y0", "x1", "y1")]
+        dx = float(kw.get("dx") or 500.0)
+        key = self.engine.box_nest(*b, dx)
+        bs = dict(self.settings.get("box_nests") or {})
+        bs["dx"] = dx
+        bs["boxes"] = [x for x in (bs.get("boxes") or []) if x.get("key") != key] + [
+            {"key": key, "x0": kw["x0"], "y0": kw["y0"], "x1": kw["x1"], "y1": kw["y1"]}]
+        self.settings["box_nests"] = bs
+
+    def _box_nest_remove(self, kw: dict) -> None:
+        key = str(kw.get("key") or "")
+        self.engine.box_nest_remove(key)
+        bs = dict(self.settings.get("box_nests") or {})
+        bs["boxes"] = [x for x in (bs.get("boxes") or []) if x.get("key") != key]
+        self.settings["box_nests"] = bs
+
+    def _box_nests_start(self) -> None:
+        """The fixed nests drawn before the run (settings box_nests: dx m, boxes x0..y1 km), placed on its domain once
+        it has been built; one that cannot go on is said in the Log."""
+        bs = self.settings.get("box_nests") or {}
+        boxes = bs.get("boxes") or []
+        if not boxes or self.engine.box_nests is not None:
+            return
+        kept = []
+        for b in boxes:
+            try:
+                key = self.engine.box_nest(*(1000.0 * float(b[k]) for k in ("x0", "y0", "x1", "y1")),
+                                           float(bs.get("dx") or 500.0))
+                kept.append({**b, "key": key})
+            except (ValueError, KeyError) as exc:
+                self.engine.note("nest", f"fixed nest not placed: {exc}")
+        self.settings["box_nests"] = {**bs, "boxes": kept}
 
     def _cyclone_nests_set(self, kw: dict) -> None:
         """The page changed the hurricane nests during the run: off (dx 0), or about dx m with a km box."""

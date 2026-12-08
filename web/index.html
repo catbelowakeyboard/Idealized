@@ -388,6 +388,10 @@
           <option value="0">Off</option><option value="2">2:1</option><option value="3">3:1</option><option value="4">4:1</option></select></label>
         <label title="Each inner nest's side.">Inner size (km) <input id="refineInnerKm" type="number" min="2" max="200" step="any" value="16"></label>
       </div>
+      <div class="row grid2">
+        <label title="The finer grid of every fixed nest (250 m up to half the run's spacing). It is reached in steps of 2-4x from the run's grid, each step's box 1.25x the next one in, so it lands on the nearest step. A new spacing during a run rebuilds the boxes there are.">Fixed nest spacing (m) <input id="boxNestDx" type="number" min="250" step="any" value="500"></label>
+        <button id="toolBoxNest" class="tool" title="Fixed nest: drag a rectangle on the map. A finer grid goes on it (two-way, like WRF's nests) and stays on that part of the domain however the domain moves: a fixed-size domain's box carries it as it shifts, the grid motion carries it with the grid. Before a run, it goes on when the run starts. Not with storm refinement nests, hurricane nests or the tornado zoom (a run has one chain of nests). Up to 6 boxes, all one spacing; remove them from the Storms list.">Draw a fixed nest</button>
+      </div>
       <div class="row"><label title="Hills and valleys under the storms. Real: the ground of the place on the map (GMTED2010, ~1 km), measured from the sounding's own ground. The atmosphere is the sounding's at every height above sea level, so high ground starts higher up the sounding (drier, cooler) and the wind flows over and around it. Ridge / hill: one idealized ridge or hill for experiments. The grid then stays fixed to the ground and steps along with the storms. Not yet with nests, hurricane or synoptic runs, and the radar beam does not see the hills yet.">Terrain <select id="terrainKind">
         <option value="">Flat (off)</option><option value="real">Real (GMTED2010)</option>
         <option value="ridge">Idealized ridge</option><option value="hill">Idealized hill</option></select></label></div>
@@ -519,8 +523,6 @@
         <label title="The run is over the sea: a procedural sea-surface temperature map under it, the sea's own drag (much lower than land's), evaporation and sensible heat from the water, and the cold wake a strong storm stirs up. Land stays land (the land cover), with its friction and no sea fluxes. The run takes one domain that stays centred on the cyclone, runs the built-in core and needs Coriolis on (Physics tab)."><input id="hurOn" type="checkbox"> Hurricane mode (the run is over the sea)</label>
       
         <label title="Faster runs: map frames keep only the simulated IR, the sea-surface temperature, the cold pools (surface θ′), the winds (10 m, lowest level, 1 km) and composite and 1 km reflectivity; with no radars, the radars' fields (polarimetric echo, tornado detection and debris) are not built at all. About 5% faster with 1-min frames, about 10% with a frame every model step: the model itself is most of the time"><input id="hurCheap" type="checkbox"> Cheap mode</label></div>
-      <div class="row grid2"><label title="A cumulus scheme rains out the convection a coarse grid cannot resolve, so a whole hurricane on the 5, 9 or 12 km grid gets realistic rainbands and heating instead of a few broad, weak blobs. It runs only on grids coarser than 3 km (finer grids, and the hurricane nests, resolve the convection themselves) and adds a little run time. Its rain counts in Total precipitation but not in the reflectivity. Kain-Fritsch is WRF's cu_physics = 1">Cumulus scheme <select id="hurCumulus"><option value="0">Off</option><option value="1">Kain-Fritsch</option></select></label></div>
-      <p id="hurCumulusInfo" class="hint hidden"></p>
       <div class="row buttons"><button id="hurPreset" class="accent" title="Hurricane mode on, Coriolis on, a 3 km grid moving with the 0-6 km mean wind, the tropical sounding below, a map frame every 5 min and the IR satellite on the map">Set up a hurricane run</button></div>
       <p class="hint">Then place a surface low over warm water and launch: convection organises around it and, with Coriolis spinning it up, it grows into a tropical storm and hurricane.</p>
       <h3>Sea-surface temperature</h3>
@@ -530,7 +532,14 @@
         <label title="The ocean's mixed layer: a shallow one cools more under a strong storm (a stronger brake on its intensity)">Mixed layer (m) <input id="hurMld" type="number" min="10" max="150" step="5" value="50"></label>
       </div>
       <div class="row checks"><label title="The storm's winds stir cold water up from below the mixed layer: the sea under and behind its core cools (up to ~5 K for a 50 m layer), which limits how strong it gets"><input id="hurWake" type="checkbox" checked> Cold wake</label></div>
-      <div class="row grid2"><label title="How much of the open sea's own heat and moisture stays in the air instead of being taken away to keep the environment steady: some lets the ocean around the storm build scattered convection and outer rainbands (a bigger, more realistic storm); 0 = only the storm's core convects">Open-ocean fuel <input id="hurAmbient" type="number" min="0" max="1" step="0.05" value="0.3"></label></div>
+      <div class="row checks"><label title="The storm's environment wind from real data: the GFS or ERA5 wind profile averaged over 600 km round the storm (its steering flow and vertical wind shear), taken where the storm is every 30 model minutes as the run's clock goes through the data's hours. In place of the steering and shear set above. Needs internet; Preview first and the run starts at once from the cached data."><input id="hurSteerOn" type="checkbox" class="out-switch" role="switch"> Real steering (GFS / ERA5)</label></div>
+      <div id="hurSteerRow" class="row grid2">
+        <label>Source <select id="hurSteerSrc"><option value="gfs">GFS (any run since 2021)</option><option value="era5">ERA5 (since 1940)</option></select></label>
+        <label><span id="hurSteerDateLab">Run date (UTC)</span> <input id="hurSteerDate" type="date"></label>
+        <label><span id="hurSteerCycleLab">Cycle (UTC)</span> <select id="hurSteerCycle"></select></label>
+        <label title="The data's hour at the run's start (GFS: its forecast hour; ERA5: hours after the time above)">Start at hour <input id="hurSteerFh" type="number" min="0" max="120" step="1" value="0"></label>
+      </div>
+      <div class="row buttons"><button id="hurSteerPreview" title="Show that hour on the map (Weather tab's real data): 10 m wind, sea-level pressure isobars, highs and lows. Put the surface low where the real storm is, or anywhere the steering should take it from">Preview: 10 m wind and MSLP</button></div>
       <div class="row buttons"><button id="hurNewSeed" title="A new random SST map">New SST map</button>
         <button id="hurShowSst" class="tool" title="Show this SST map on the map (before a run; during one, pick Sea-surface temperature in the map's product menu)">Show SST map</button></div>
       <h3>Domain</h3>

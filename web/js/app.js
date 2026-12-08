@@ -28,7 +28,7 @@ const LEGEND_RANGE = {
   qpf: [0, 4, 0.5], cape: [0, 5000, 1000], srh: [0, 600, 100], scp: [0, 20, 4],
   // real data's maps (initdata.js)
   cin: [-500, 0, 100], shear: [0, 100, 20], stp: [0, 10, 2], kt850: [0, 100, 20], kt: [0, 200, 40], t850: [-30, 30, 10],
-  pwat: [0, 2.5, 0.5],
+  pwat: [0, 2.5, 0.5], vis: [0, 1, 0.2], wv: [-90, -10, 10], mw89: [80, 300, 40], mw37: [150, 290, 20],
 };
 
 const S = {
@@ -188,6 +188,8 @@ function applySetupToForm() {
   $('refineMax').value = rf.max || 2;
   $('refineInner').value = String(rf.inner_ratio || 0);
   $('refineInnerKm').value = rf.inner_km || 16;
+  S.setup.box_nests = { dx: 500, boxes: [], ...(s.box_nests || {}) };
+  $('boxNestDx').value = S.setup.box_nests.dx;
   $('refineRow').classList.toggle('hidden', !(+$('refineRatio').value));
   const tr = s.terrain || {};
   $('terrainKind').value = tr.on ? (tr.kind || 'real') : '';
@@ -292,6 +294,7 @@ function readSetupFromForm() {
   s.refine = { ratio: +$('refineRatio').value, size_km: Math.min(400, Math.max(4, +$('refineKm').value || 40)),
     max: Math.min(12, Math.max(1, Math.round(+$('refineMax').value || 2))),
     inner_ratio: +$('refineInner').value, inner_km: Math.min(200, Math.max(2, +$('refineInnerKm').value || 16)) };
+  s.box_nests = { dx: Math.max(250, +$('boxNestDx').value || 500), boxes: ((S.setup.box_nests || {}).boxes || []).map(b => ({ ...b })) };
   const tk = $('terrainKind').value;
   s.terrain = tk ? { on: true, kind: tk, scale: Math.min(5, Math.max(0, +$('terrainScale').value || 0)),
     height_m: Math.min(4000, Math.max(0, +$('terrainH').value || 0)),
@@ -1497,7 +1500,8 @@ function drawOverlay(g, m) {
     for (const p of (run.nests || [])) {
       const [a, b] = m.toScreen(p.x0 / 1000, p.y1 / 1000), [c, d] = m.toScreen(p.x1 / 1000, p.y0 / 1000);
       g.strokeRect(a, b, c - a, d - b);
-      g.fillText(`nest ${p.id}  ${fmtM(p.dx)} m${p.hand ? ' (yours)' : ''}`, a + 4, b + 13);
+      const fixed = typeof p.pin === 'string' && p.pin.startsWith('box') ? `fixed nest ${p.pin.slice(3)}` : null;
+      g.fillText(`${fixed || 'nest ' + p.id}  ${fmtM(p.dx)} m${p.hand ? ' (yours)' : ''}`, a + 4, b + 13);
     }
     // a patch or nest being dragged with the Move tool
     if (S.moveGhost) {
@@ -1585,6 +1589,15 @@ function drawOverlay(g, m) {
     g.strokeRect(a, b, c - a, d - b);
   }
   g.setLineDash([]);
+  // fixed nests drawn for the next run (a run's own are its nests' outlines, labelled)
+  const boxes = live ? [] : ((S.setup.box_nests || {}).boxes || []).map(b =>
+    ({ x0: b.x0 * 1000, y0: b.y0 * 1000, x1: b.x1 * 1000, y1: b.y1 * 1000 }));
+  g.strokeStyle = 'rgba(120,220,255,.9)'; g.setLineDash([6, 3]); g.lineWidth = 1.5;
+  for (const b of boxes) {
+    const [a, c] = m.toScreen(b.x0 / 1000, b.y1 / 1000), [d, e] = m.toScreen(b.x1 / 1000, b.y0 / 1000);
+    g.strokeRect(a, c, d - a, e - c);
+  }
+  g.setLineDash([]); g.lineWidth = 1;
   // nudger cells: each one's planned path, from its start to where it meets the storm; while a storm
   // is being picked, the storms' deep updrafts (interactions.Tracks)
   if (live) {
@@ -1964,13 +1977,14 @@ function setTool(t) {
   if (S.tool !== 'domshape') S.shapeDraft = null;
   for (const [id, name] of [['toolStorm', 'storm'], ['toolZone', 'zone'], ['toolRadar', 'radar'], ['pickCenter', 'center'],
                             ['toolFront', 'front'], ['toolFire', 'fire'], ['toolBrush', 'brush'], ['ndSend', 'nudger'],
-                            ['synSndTool', 'synsnd'], ['synDomainTool', 'fire'], ['toolLow', 'tclow'], ['toolVolume', 'volume'], ['toolTornado', 'tornado'], ['toolColdBrush', 'coldbrush'], ['toolInflowBrush', 'inflowbrush'], ['toolMove', 'move'], ['toolDow', 'dow'], ['toolPocket', 'pocket'], ['toolDomShape', 'domshape']]) {
+                            ['synSndTool', 'synsnd'], ['synDomainTool', 'fire'], ['toolLow', 'tclow'], ['toolVolume', 'volume'], ['toolTornado', 'tornado'], ['toolBoxNest', 'boxnest'], ['toolColdBrush', 'coldbrush'], ['toolInflowBrush', 'inflowbrush'], ['toolMove', 'move'], ['toolDow', 'dow'], ['toolPocket', 'pocket'], ['toolDomShape', 'domshape']]) {
     $(id).classList.toggle('on', S.tool === name);
   }
   $('cpPanel').classList.toggle('hidden', S.tool !== 'coldbrush');     // a brush's settings while it is in use
   $('ibPanel').classList.toggle('hidden', S.tool !== 'inflowbrush');
   $('map').classList.toggle('crosshair', S.tool !== 'pan');
   const hints = { storm: 'Click to start a storm', zone: 'Drag a rectangle for random storm starts',
+    boxnest: 'Drag a rectangle: a finer grid fixed to that part of the domain',
     nudger: 'Click a storm (its updraft is circled) to send a nudger at it',
     radar: 'Click near a radar site to add it', dow: 'Click where the DOW parks',
     center: 'Click the new map center (before launching a run)',
@@ -2063,6 +2077,19 @@ async function recenterSetup() {
 async function onZoneDrawn(x0, y0, x1, y1) {
   if (S.tool === 'fire') { await setFireArea([x0 * 1000, y0 * 1000, x1 * 1000, y1 * 1000]); setTool('pan'); return; }
   if (S.tool === 'volume') { setTool('pan'); Vol.open([x0, y0, x1, y1]); return; }
+  if (S.tool === 'boxnest') {
+    setTool('pan');
+    const b = { x0, y0, x1, y1 }, dx = Math.max(250, +$('boxNestDx').value || 500);
+    if (Math.min(x1 - x0, y1 - y0) < 4) { alert('Fixed nest: draw a bigger box (at least 4 km a side).'); return; }
+    if (runActive()) {
+      try { await api('/api/run/boxnest', { ...b, dx }); } catch (e) { alert('Fixed nest: ' + e.message); }
+    } else {
+      S.setup.box_nests = S.setup.box_nests || { dx, boxes: [] };
+      S.setup.box_nests.dx = dx;
+      S.setup.box_nests.boxes.push(b); renderLists(); map.redraw();
+    }
+    return;
+  }
   if (S.tool === 'tornado') {
     setTool('pan');
     if (!runActive()) { alert('The tornado zoom works on a running model: start a run first.'); return; }
@@ -2421,6 +2448,12 @@ function renderLists() {
       `${p.track === 'eye' ? ' on the eye' : p.track !== null && p.track !== undefined ? (p.level > 1 ? ' in nest ' : ' on storm ') + p.track : ''}` +
       `${p.hand ? ' · by hand' : ''}</span></div>` +
       `<button data-nest="${p.id}">Delete</button></div>`).join('') : '') +
+    (run ? ((run.box_nests || {}).boxes || []) : ((S.setup.box_nests || {}).boxes || []).map(b =>
+      ({ x0: b.x0 * 1000, y0: b.y0 * 1000, x1: b.x1 * 1000, y1: b.y1 * 1000 }))).map((b, i) =>
+      `<div class="item"><div>Fixed nest ${b.key ? b.key.slice(3) : i + 1} <span class="meta">` +
+      `${run ? Math.round(run.box_nests.dx) : Math.round(+$('boxNestDx').value || 500)} m, ` +
+      `${((b.x1 - b.x0) / 1000).toFixed(0)}×${((b.y1 - b.y0) / 1000).toFixed(0)} km</span></div>` +
+      `<button data-boxnest="${run ? b.key : i}">Remove</button></div>`).join('') +
     (run && run.tornado ? `<div class="item"><div>Tornado zoom <span class="meta">${run.tornado.dx >= 10 ? Math.round(run.tornado.dx) : run.tornado.dx.toFixed(1)} m, ` +
       `${(+run.tornado.size_km).toFixed(1)} km box at ${(run.tornado.x / 1000).toFixed(0)}, ${(run.tornado.y / 1000).toFixed(0)} km` +
       `${run.tornado.waiting ? ' · waiting for GPU memory' : ''}</span></div>` +
@@ -2633,6 +2666,7 @@ function bindUI() {
   $('toolFire').onclick = () => setTool('fire');
   $('toolVolume').onclick = () => setTool('volume');
   $('toolTornado').onclick = () => setTool('tornado');
+  $('toolBoxNest').onclick = () => setTool('boxnest');
   $('toolMove').onclick = () => setTool('move');
   $('tornadoView').onclick = () => Vol.openTornado();
   $('tornadoRemove').onclick = async () => {
@@ -2866,6 +2900,9 @@ function bindUI() {
         await api('/api/run/patch/remove', { id: +b.dataset.patch });
     } else if (b.dataset.release !== undefined) {
       if (runActive()) await api('/api/run/patch/release', { id: +b.dataset.release });
+    } else if (b.dataset.boxnest !== undefined) {
+      if (runActive()) await api('/api/run/boxnest/remove', { key: b.dataset.boxnest });
+      else { S.setup.box_nests.boxes.splice(+b.dataset.boxnest, 1); renderLists(); map.redraw(); }
     } else if (b.dataset.zone !== undefined) {
       if (runActive()) await api('/api/run/zone/remove', { id: +b.dataset.zone });
       else { S.setup.zones.splice(+b.dataset.zone, 1); renderLists(); map.redraw(); }
