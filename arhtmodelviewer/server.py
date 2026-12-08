@@ -1477,6 +1477,10 @@ class Handler(BaseHTTPRequestHandler):
                 sim.command("tornado_core", **body)
             elif path == "/api/run/tornado/remove":
                 sim.command("tornado_clear")
+            elif path == "/api/run/warning":
+                sim.command("warning_add", **body)
+            elif path == "/api/run/warning/remove":
+                sim.command("warning_remove", **body)
             elif path == "/api/run/nudger":
                 sim.command("nudger", **body)
             elif path == "/api/run/nudger/plan":

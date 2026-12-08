@@ -409,6 +409,20 @@ These come from upstream Atmos-WRF 1.0-1.2 (merged 2026-11-07,
   veer north; a launch with every storm far off re-centres the map on them).
 - **AMD graphics cards:** ROCm on Linux / WSL2 only (`docs/AMD.md`); on Windows they run the model on the CPU.
 
+## Warnings tab
+
+Draw your own warning polygons on a running model, and delete any warning in force.
+
+- **Draw:** pick the product (special weather statement, severe thunderstorm with Considerable or Destructive,
+  tornado radar indicated, observed, PDS or emergency), how long it is valid (5–240 model minutes) and the wind
+  gusts and hail it warns for. Press **Draw a warning polygon** and click its corners on the map; double-click
+  or Enter finishes it, Esc cancels.
+- It is drawn in its NWS colour like the automatic warnings, goes in the GR2Analyst `warnings.txt` placefile
+  with its NWS text, and runs out after its minutes. The automatic warnings never change or end it.
+- **Delete:** every warning in force (drawn or automatic) is listed with a **Delete** button, plus **Delete all
+  drawn** and **Delete all**. A deleted automatic warning's storm is warned again at the next look if it still
+  needs it.
+
 ## Phones and tablets
 
 The viewer works on a touch screen (signed in with a PIN, above). Up to 820 px wide it takes

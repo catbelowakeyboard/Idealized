@@ -20,6 +20,10 @@ warning is upgraded to PDS / emergency in place, as a severe weather statement w
 lines (counties.py), and kept off the other active warnings of its kind (_apart).  Drawn in GR2Analyst's NWS
 colours (a colour line in a black casing, heavier as the product escalates) as a placefile with a TimeRange per
 warning in the polling feed's clock; its hover is the product as the NWS issues it (_text).
+
+Warnings drawn by hand (the page's Warnings tab, add_manual) are kept apart from these (``manual``): the automatic
+ones never carry on, upgrade or end them; they run out at their own time or are deleted (remove), and are drawn, listed
+and written to the placefile with the rest.
 """
 from __future__ import annotations
 
@@ -75,6 +79,11 @@ EMERGENCY_TOWN = 2500       # people: a town an EF3+ tornado is heading into
 COLORS = {"SPS": (255, 228, 181), "SVR": (255, 255, 0), "TOR": (255, 0, 0), "TORR": (255, 0, 255),
           "TORP": (160, 32, 240), "TORE": (255, 255, 255)}
 COLOR_FILE = PROJECT / "config" / "warning_colors.json"     # the user's own, over COLORS (viewer and placefile)
+# hand-drawn warnings (the Warnings tab): each product code the page offers as (kind, tags)
+MANUAL = {"SPS": ("SPS", []), "SVR": ("SVR", []), "SVRC": ("SVR", ["considerable"]), "SVRD": ("SVR", ["destructive"]),
+          "TOR": ("TOR", []), "TORR": ("TOR", ["observed"]), "TORP": ("TOR", ["PDS"]), "TORE": ("TOR", ["emergency"])}
+MANUAL_POINTS = 64                 # the most corners a hand-drawn polygon keeps
+MANUAL_MINUTES = (5.0, 240.0)      # how long a hand-drawn warning may be valid
 
 
 def _rgb(value) -> tuple:
@@ -298,6 +307,7 @@ class WarningCenter:
     def __init__(self, sim):
         self.sim = sim
         self.items: list[dict] = []
+        self.manual: list[dict] = []     # drawn by hand (add_manual): never touched by the automatic warnings
         self._next = 1
         self._last = -1e9
         self._rng = random.Random(int(sim.settings.get("seed", 1) or 1) * 31 + 7)
@@ -482,6 +492,7 @@ class WarningCenter:
         for w in self.items:                              # run out
             if w["active"] and t >= w["t1"]:
                 w["active"], w["wall1"] = False, now
+        self._expire_manual(t)
         try:
             storms = self._assess(fields, t)
             self.last_storms = storms
@@ -697,15 +708,7 @@ class WarningCenter:
         w = dict(id=self._next, kind=kind, tags=list(tags), storm=s["storm"], storms=storms, t0=t, t1=t1, wall0=now,
                  wall1=None, active=True, poly=poly, anchor=anchor, hazard=self._hazard(kind, s, tags))
         self._observe(w, s)
-        cm = self.county_map()
-        if cm is not None:                    # its counties and its office, once: the polygon stays as issued
-            try:
-                cov = cm.covered(poly)
-                w["counties"] = [(int(c), p) for c, _share, p in cov]
-                at = cm.at(float(anchor[0]), float(anchor[1]))
-                w["office_ci"] = at if at is not None else (cov[0][0] if cov else None)
-            except Exception:                  # noqa: BLE001 -- a warning without county names, never none
-                pass
+        self._place(w)
         self.items.append(w)
         self._next += 1
         how = ""
@@ -714,6 +717,71 @@ class WarningCenter:
         who = (f"storm {storms[0]}" if len(storms) == 1 else "storms " + ", ".join(map(str, storms[:4]))
                + (f" and {len(storms) - 4} more" if len(storms) > 4 else ""))
         self.sim.engine.note("warning", f"{self.code(w)} #{w['id']} for {who}{how} ({w['hazard']})")
+
+    def _place(self, w: dict) -> None:
+        """Its counties and its office, once: the polygon stays as issued."""
+        cm = self.county_map()
+        if cm is None:
+            return
+        try:
+            cov = cm.covered(w["poly"])
+            w["counties"] = [(int(c), p) for c, _share, p in cov]
+            at = cm.at(float(w["anchor"][0]), float(w["anchor"][1]))
+            w["office_ci"] = at if at is not None else (cov[0][0] if cov else None)
+        except Exception:                      # noqa: BLE001 -- a warning without county names, never none
+            pass
+
+    # ------------------------------------------------------------ drawn by hand
+    def add_manual(self, code: str, poly, minutes: float, t: float, mph: float = 0.0, hail: float = 0.0) -> dict:
+        """A warning drawn by hand: product ``code`` (MANUAL), corners ``poly`` (ground m), valid ``minutes`` from
+        model time ``t``, for ``mph`` wind gusts and ``hail`` inch hail (its HAZARD and IMPACT lines)."""
+        if code not in MANUAL:
+            raise ValueError(f"unknown warning product {code!r}")
+        P = np.asarray(poly, dtype=float)
+        if P.ndim != 2 or P.shape[1] != 2 or not np.isfinite(P).all():
+            raise ValueError("a warning polygon is a list of [x, y] corners")
+        if len(P) > 1 and np.allclose(P[0], P[-1]):
+            P = P[:-1]                                    # closed by the page: one corner once
+        if not 3 <= len(P) <= MANUAL_POINTS:
+            raise ValueError(f"a warning polygon needs 3 to {MANUAL_POINTS} corners")
+        if _area(P) < 1.0e6:
+            raise ValueError("draw a bigger warning polygon (at least 1 km2)")
+        kind, tags = MANUAL[code]
+        minutes = min(max(float(minutes), MANUAL_MINUTES[0]), MANUAL_MINUTES[1])
+        mph, hail = max(0.0, float(mph)), max(0.0, float(hail))
+        anchor = (float(P[:, 0].mean()), float(P[:, 1].mean()))
+        w = dict(id=self._next, kind=kind, tags=list(tags), storm=None, storms=[], t0=float(t), t1=float(t) + 60.0 * minutes,
+                 wall0=time.time(), wall1=None, active=True, poly=P, anchor=anchor, at=anchor, motion=(0.0, 0.0),
+                 gust=int(round(mph / 5.0) * 5), hail_in=hail, manual=True,
+                 hazard=self._hazard(kind, {"wind": mph / MS_MPH, "hail": hail}, tags))
+        self._place(w)
+        self.manual.append(w)
+        self._next += 1
+        self.sim.engine.note("warning", f"{self.code(w)} #{w['id']} drawn by hand, {minutes:g} min ({w['hazard']})")
+        return w
+
+    def remove(self, wid: int) -> bool:
+        """Delete warning ``wid`` (drawn by hand or automatic) from the map, the list and the placefile.  An
+        automatic one's storm is warned again at the next look if it still needs it."""
+        for box in (self.manual, self.items):
+            for i, w in enumerate(box):
+                if w["id"] == int(wid):
+                    del box[i]
+                    self.sim.engine.note("warning", f"{self.code(w)} #{w['id']} deleted")
+                    return True
+        return False
+
+    def _expire_manual(self, t: float) -> None:
+        now = time.time()
+        for w in self.manual:
+            if w["active"] and t >= w["t1"]:
+                self._end(w, now)
+
+    def _all(self) -> list:
+        t = getattr(self.sim.engine, "t", None) if self.sim.engine else None
+        if t is not None:
+            self._expire_manual(float(t))
+        return list(self.items) + list(self.manual)
 
     def _beside(self, kind: str, anchors, ending) -> bool:
         """Is every anchor inside or within EDGE_GRACE of an active warning of this kind (not one ``ending``)."""
@@ -916,10 +984,10 @@ class WarningCenter:
     # ------------------------------------------------------------ output
     def to_json(self) -> list:
         return [dict(id=w["id"], code=self.code(w), kind=w["kind"], tags=w["tags"], storm=w["storm"],
-                     storms=w["storms"], t0=w["t0"],
+                     storms=w["storms"], t0=w["t0"], manual=bool(w.get("manual")),
                      t1=w["t1"], active=w["active"], hazard=w["hazard"], impact=self._impact(w), source=self._source(w),
                      poly=[[round(float(x) / 1000, 2), round(float(y) / 1000, 2)] for x, y in w["poly"]])
-                for w in self.items]
+                for w in self._all()]
 
     def placefile(self, proj, start_epoch: float, speed: float, refresh: int = 15) -> str:
         """GRLevelX placefile: every warning of the run, each shown only while it was valid."""
@@ -928,7 +996,7 @@ class WarningCenter:
         palette = colors()
         lines = ["; OARHT: automatic warnings (SPS, SVR, TOR, PDS, tornado emergency)",
                  "Title: OARHT warnings", f"RefreshSeconds: {int(refresh)}", "Threshold: 999"]
-        for w in sorted(tuple(self.items), key=lambda w: RANK.get(w.get("kind"), -1)):
+        for w in sorted(self._all(), key=lambda w: RANK.get(w.get("kind"), -1)):
             try:
                 lines += self._placefile_warning(w, proj, start_epoch, sim_t, speed, now, palette)
             except (ValueError, OverflowError, TypeError, KeyError, IndexError):

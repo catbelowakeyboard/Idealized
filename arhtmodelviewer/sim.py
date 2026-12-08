@@ -1154,6 +1154,16 @@ class Simulation:
             self._frame_now = True
         elif name == "tornado_clear":
             self.engine.tornado_clear()
+        elif name == "warning_add":                   # a warning drawn by hand (Warnings tab), corners in km
+            self.warnings.add_manual(str(kw.get("code", "")), [[1000.0 * float(x), 1000.0 * float(y)]
+                                                               for x, y in kw.get("poly") or []],
+                                     float(kw.get("minutes") or 30.0), self.engine.t,
+                                     mph=float(kw.get("mph") or 0.0), hail=float(kw.get("hail") or 0.0))
+            self._frame_now = True
+        elif name == "warning_remove":
+            for wid in (kw.get("ids") or [kw.get("id")]):
+                self.warnings.remove(int(wid))
+            self._frame_now = True
         elif name == "remove_zone":
             self.zones = [z for z in self.zones if z.id != kw.get("id")]
         elif name == "nudger":

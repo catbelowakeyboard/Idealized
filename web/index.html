@@ -27,6 +27,7 @@
       <div class="rail-group">Data</div>
       <button data-tab="maps" class="on" title="Maps: the run's products, by group (WeatherFront style)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg><span>Maps</span></button>
       <button data-tab="settings" title="Settings: colour tables, the map's layers and its tools"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Settings</span></button>
+      <button data-tab="warnings" title="Warnings: draw warning polygons on the running model, and delete warnings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Warnings</span></button>
       <div class="rail-group">Set up</div>
       <button data-tab="atmos" title="Atmosphere: the sounding"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg><span>Atmosphere</span></button>
       <button data-tab="domain" title="Domain: place, time and grid"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>Domain</span></button>
@@ -658,6 +659,27 @@
       <p id="outNote" class="hint"></p>
     </section>
 
+    <section id="tab-warnings" class="tab">
+      <h3>Draw a warning</h3>
+      <p class="hint">During a run: pick the product, then <b>Draw a warning polygon</b> and click its corners on the map.
+        Double-click or press Enter to finish, Esc to cancel. It shows on the map in its NWS colour (Settings, Map:
+        Warnings), goes in the GR2Analyst warnings placefile with its NWS text, and runs out after its minutes. The
+        automatic warnings carry on beside it and never change it.</p>
+      <div class="row grid2">
+        <label title="The product: its colour, line, headline and threat tags, as the NWS issues it">Product <select id="wnCode"></select></label>
+        <label title="How long it is valid, in model minutes (5-240)">Valid (min) <input id="wnMinutes" type="number" min="5" max="240" step="5" value="45"></label>
+        <label title="The wind gusts it warns for (its HAZARD and IMPACT lines)">Wind gusts (mph) <input id="wnMph" type="number" min="0" max="200" step="5" value="60"></label>
+        <label title="The hail size it warns for, in inches (its HAZARD and IMPACT lines)">Hail (in) <input id="wnHail" type="number" min="0" max="6" step="0.25" value="1"></label>
+      </div>
+      <div class="row buttons"><button id="toolWarn" class="tool" type="button">Draw a warning polygon</button></div>
+      <h3>Warnings in force</h3>
+      <p class="hint">Drawn and automatic. Delete takes a warning off the map and out of the placefile; an automatic
+        one's storm is warned again at the next look (every minute) if it still needs it.</p>
+      <div id="wnList" class="list"></div>
+      <div class="row buttons"><button id="wnDeleteMine" type="button">Delete all drawn</button>
+        <button id="wnDeleteAll" type="button">Delete all</button></div>
+    </section>
+
     <section id="tab-files" class="tab">
       <h3>Saved setups</h3>
       <p class="hint">Save everything for a run under a name. Send the file to anyone; they open it with <b>Open a setup file…</b>.</p>
@@ -1049,6 +1071,7 @@
 <script src="/static/js/landscape.js"></script>
 <script src="/static/js/volume.js"></script>
 <script src="/static/js/survey.js"></script>
+<script src="/static/js/warnings.js"></script>
 <script src="/static/js/loopmaker.js"></script>
 <script src="/static/js/pcdash.js"></script>
 <script src="/static/js/forecast.js"></script>

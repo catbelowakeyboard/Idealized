@@ -48,7 +48,11 @@ async function boot() {
   map.onHover = onHover;
   map.onDragRect = onZoneDrawn;
   map.onDragPath = onBrushPainted;
-  map.onDblClick = () => { if (S.tool === 'front') Fronts.finish(); else if (S.tool === 'domshape') finishDomainShape(); };
+  map.onDblClick = () => {
+    if (S.tool === 'front') Fronts.finish();
+    else if (S.tool === 'domshape') finishDomainShape();
+    else if (S.tool === 'warnpoly') Warn.finish();
+  };
   map.onPress = (x, y, e) => S.tool === 'pan' ? Fronts.press(x, y, e) : S.tool === 'move' ? moveGrab(x, y) : null;  // drag the L
   map.grabbable = (x, y) => (S.tool === 'pan' && !!Fronts.lowAt(x, y)) || (S.tool === 'move' && !!moveHit(x, y));
   bindUI();
@@ -1000,6 +1004,7 @@ async function poll() {
   if ($('l2dir')) $('l2dir').textContent = 'output\\runs\\' + st.run_id;
   renderLog(st.events || []);
   renderLists();
+  Warn.onPoll();
   Trop.onPoll();
   Metar.onPoll();
   renderGridNow();
@@ -1469,6 +1474,7 @@ function drawOverlay(g, m) {
   g.save(); Fronts.draw(g, m); g.restore();
   // the automatic warnings in force (warnings_auto.py), NWS colours in a black casing
   if ($('showWarnings').checked && run && run.warnings) drawWarnings(g, m, run.warnings);
+  Warn.draw(g, m);                                     // a warning polygon being drawn (Warnings tab)
   drawBrushes(g, m);
   {                                                    // the cold pool and inflow brushes' strokes still working
     const live = runActive() ? run : null;
@@ -1978,9 +1984,10 @@ function setTool(t) {
   map.tool = S.tool;
   if (S.tool !== 'front') Fronts.cancelDraft();
   if (S.tool !== 'domshape') S.shapeDraft = null;
+  if (S.tool !== 'warnpoly') Warn.cancel();
   for (const [id, name] of [['toolStorm', 'storm'], ['toolZone', 'zone'], ['toolRadar', 'radar'], ['pickCenter', 'center'],
                             ['toolFront', 'front'], ['toolFire', 'fire'], ['toolBrush', 'brush'], ['ndSend', 'nudger'],
-                            ['synSndTool', 'synsnd'], ['synDomainTool', 'fire'], ['toolLow', 'tclow'], ['toolVolume', 'volume'], ['toolTornado', 'tornado'], ['toolBoxNest', 'boxnest'], ['toolColdBrush', 'coldbrush'], ['toolInflowBrush', 'inflowbrush'], ['toolMove', 'move'], ['toolDow', 'dow'], ['toolPocket', 'pocket'], ['toolDomShape', 'domshape']]) {
+                            ['synSndTool', 'synsnd'], ['synDomainTool', 'fire'], ['toolLow', 'tclow'], ['toolVolume', 'volume'], ['toolTornado', 'tornado'], ['toolBoxNest', 'boxnest'], ['toolColdBrush', 'coldbrush'], ['toolInflowBrush', 'inflowbrush'], ['toolMove', 'move'], ['toolDow', 'dow'], ['toolPocket', 'pocket'], ['toolDomShape', 'domshape'], ['toolWarn', 'warnpoly']]) {
     $(id).classList.toggle('on', S.tool === name);
   }
   $('cpPanel').classList.toggle('hidden', S.tool !== 'coldbrush');     // a brush's settings while it is in use
@@ -2002,7 +2009,8 @@ function setTool(t) {
     coldbrush: 'Hold the mouse and paint (or click a spot): the air under the stroke is cooled as set in the map bar. Press ❄ Cold pool brush again to put it away',
     inflowbrush: 'Hold the mouse and paint from where the air comes toward the storm (or click a spot): the low-level air under the stroke is warmed, moistened and pushed along it as set in the map bar. Press 🌬 Inflow brush again to put it away',
     pocket: 'Click the map: the sounding picked in the Atmosphere tab becomes a pocket there',
-    domshape: 'Click the corners of the domain\'s outline — double-click or Enter to finish, Esc to cancel' };
+    domshape: 'Click the corners of the domain\'s outline — double-click or Enter to finish, Esc to cancel',
+    warnpoly: 'Click the corners of the warning polygon — double-click or Enter to finish, Esc to cancel' };
   $('toolhint').textContent = touchWords(hints[S.tool] || '');
   if (S.tool !== 'pan') showPanel(false);                  // a phone: the map, to use the tool on
   $('toolhint').classList.toggle('hidden', S.tool === 'pan');
@@ -2024,6 +2032,7 @@ async function onMapClick(x, y) {
   if (S.tool === 'move') { await addNestAt(x, y); return; }
   if (S.tool === 'pocket') { await placePocket(x, y); return; }
   if (S.tool === 'domshape') { (S.shapeDraft = S.shapeDraft || []).push([x, y]); map.redraw(); return; }
+  if (S.tool === 'warnpoly') { Warn.click(x, y); return; }
   if (S.tool === 'storm') {
     const st = {
       x: x * 1000, y: y * 1000, kind: $('stormKind').value, motion: $('stormMotion').value,
@@ -2627,6 +2636,7 @@ function bindUI() {
   SndEdit.init();
   Presets.init();
   Trop.init();
+  Warn.init();
   Init.init();
   Metar.init();
   Vol.init();
@@ -2877,6 +2887,7 @@ function bindUI() {
     if (e.code === 'Escape') setTool('pan');
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && S.tool === 'front') Fronts.finish();
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && S.tool === 'domshape') finishDomainShape();
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && S.tool === 'warnpoly') Warn.finish();
   });
   document.body.addEventListener('click', async e => {
     const b = e.target.closest('button');
