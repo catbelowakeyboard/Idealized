@@ -416,9 +416,9 @@ class Engine:
     def box_nest(self, x0: float, y0: float, x1: float, y1: float, dx: float) -> str:
         """A fixed nest (boxnest.py) of about ``dx`` m over ground x0..x1, y0..y1 (m); a new spacing builds the
         boxes there are again at it.  Returns its key."""
-        from .boxnest import BoxNests
+        from .boxnest import BoxNests, spacing
         bn = self.box_nests
-        if bn is not None and abs(bn.want_dx - min(self.env.grid.dx / 2.0, max(250.0, float(dx)))) > 1e-6:
+        if bn is not None and bn.want_dx != spacing(dx):
             keep = list(bn.to_json()["boxes"])
             bn.clear()
             self.box_nests = bn = None

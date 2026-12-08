@@ -1,4 +1,4 @@
-"""Fixed nests: finer grids on rectangles drawn on the map, fixed to the domain.
+"""Fixed nests: finer grids of 1, 2 or 3 km on rectangles drawn on the map, fixed to the domain.
 
 Each box is a pinned chain of nests (nest.Nests with max_nests 0, only the pins), as the hurricane nests are
 (eyenest.py): as many levels as it takes from the run's grid to the spacing asked (each 2-4x finer), the finest the
@@ -10,9 +10,14 @@ from __future__ import annotations
 from .eyenest import OUT, plan
 
 PIN = "box"
-DX_MIN = 250.0                     # m: the finest spacing (the nests keep the run's vertical levels and mixing)
-SIDE_MIN = 4000.0                  # m: the smallest box side
+DX_CHOICES = (1000.0, 2000.0, 3000.0)   # m: the spacings offered (the nests keep the run's vertical levels and mixing)
+SIDE_CELLS = 8                     # the smallest box side, in the nest's own cells
 BOXES_MAX = 6
+
+
+def spacing(dx: float) -> float:
+    """The offered spacing (DX_CHOICES) nearest to ``dx`` m."""
+    return min(DX_CHOICES, key=lambda c: abs(c - float(dx)))
 
 
 class BoxNests:
@@ -27,9 +32,10 @@ class BoxNests:
                              "need a run without them")
         self.eng = eng
         g = eng.env.grid
-        if g.dx / 2.0 < DX_MIN:
-            raise ValueError(f"the run's {g.label} grid is too fine for a nest: the finest is {DX_MIN:g} m")
-        self.want_dx = min(g.dx / 2.0, max(DX_MIN, float(dx)))
+        self.want_dx = spacing(dx)
+        if self.want_dx > g.dx / 2.0:
+            raise ValueError(f"a {self.want_dx / 1000:g} km fixed nest needs a run grid of at least "
+                             f"{2 * self.want_dx / 1000:g} km (this run's is {g.label}): pick a finer nest spacing")
         self.ratios = plan(g.dx, self.want_dx) or [2]
         self.dxs = []
         d = g.dx
@@ -89,8 +95,9 @@ class BoxNests:
         if len(self.boxes) >= BOXES_MAX:
             raise ValueError(f"already {BOXES_MAX} fixed nests: remove one first")
         w, h = abs(x1 - x0), abs(y1 - y0)
-        if min(w, h) < SIDE_MIN:
-            raise ValueError(f"draw a bigger box: at least {SIDE_MIN / 1000:g} km a side")
+        side = SIDE_CELLS * self.dx
+        if min(w, h) < side:
+            raise ValueError(f"draw a bigger box: at least {side / 1000:.0f} km a side for {self.dx / 1000:.3g} km cells")
         room = self.eng.gpu_room()
         need = self._bytes(w, h)
         if need > room:

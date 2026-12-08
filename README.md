@@ -343,10 +343,13 @@ nest. Normal spatial movement still uses the existing relocation rules.
 
 From ARHT-MODEL Viewer 3.0 (see `docs/v30-merge.md`):
 
-- **Tornado zoom** (map toolbar): during a run, drag a small box around a tornado or a low-level
+- **Tornado zoom** (Settings tab, Tools): during a run, drag a small box around a tornado or a low-level
   mesocyclone. A chain of nests goes on it and follows the vortex. Its finest grid has its own CM1-like levels.
   Pick the detail from the dropdown: Nest ~500 m (a ~25 km storm nest you place yourself), Lite ~350 m, Medium ~200 m, High ~110 m, Ultra ~55 m, Extreme ~37 m, or
   PC explosion ~10 m / ~1 m. **Tornado 3-D** opens it in the 3-D view.
+- **Fixed nest** (Domain tab, Grid): drag a rectangle on the map, like the tornado zoom, and a 1, 2 or 3 km
+  grid goes on it (at most half the run's spacing, so 1 km on a 3 km run, 1 or 2 km on 5 km). It stays fixed to the
+  parent domain and moves with it. Up to 6 boxes, all one spacing, at least 8 of the nest's cells a side.
 - **Deleting the tornado zoom:** use **✕ zoom** on the toolbar, or **Delete** on the **Tornado zoom** row in the
   Storms tab's list. Either one removes all of the zoom's nests, and the run carries on. The zoom's nests are not
   listed as separate nests and take no storm nest's slot.
@@ -397,7 +400,7 @@ These come from upstream Atmos-WRF 1.0-1.2 (merged 2026-11-07,
 - **PMWeather live feed:** `/api/pmw/frame` and `/api/pmw/targets` for the Minecraft addon.
 - **Tornadoes by vortex strength** on 200 m and finer grids (nests, the tornado zoom), and the **EF swath**
   product: the tornadoes' run-max wind at the finest grid's own spacing.
-- **Vortex core:** a ~10 or ~20 m grid inside the tornado zoom that follows its vortex (map toolbar).
+- **Vortex core:** a ~10 or ~20 m grid inside the tornado zoom that follows its vortex (Settings tab, Tools).
 - **Hurricane nests** (Tropics tab): a 250 m - 1 km box kept on each tracked cyclone, for runs without
   refinement nests. **Simulated IR satellite** in every run, with the College of DuPage colour table.
 - **Sounding pockets:** more soundings placed on the map, blended into the run's.

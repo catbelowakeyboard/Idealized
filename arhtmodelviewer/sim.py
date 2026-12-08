@@ -122,7 +122,8 @@ DEFAULT_SETTINGS = {
                   "steer": {"on": False, "source": "gfs", "base": "", "fh": 0}},
     "cyclones": [],
     # fixed nests (boxnest.py): finer boxes drawn on the map (x0..y1 km), fixed to the domain, all of about dx m
-    "box_nests": {"dx": 500.0, "boxes": []},
+    # (1000, 2000 or 3000)
+    "box_nests": {"dx": 1000.0, "boxes": []},
 }
 EYEWALL_NO_TORNADO = 80000.0   # m from a cyclone's centre (or 4 x its radius of maximum wind) with no tornado detection
 # QLCS tornadoes (Simulation._tornado_ok): a circulation in a line of storms -- QLCS_UPDRAFTS live deep updrafts within
@@ -2356,7 +2357,7 @@ class Simulation:
     def _box_nest_add(self, kw: dict) -> None:
         """A fixed nest drawn on the map (x0..x1, y0..y1 km, dx m), during the run; kept in the run's settings."""
         b = [1000.0 * float(kw[k]) for k in ("x0", "y0", "x1", "y1")]
-        dx = float(kw.get("dx") or 500.0)
+        dx = float(kw.get("dx") or 1000.0)
         key = self.engine.box_nest(*b, dx)
         bs = dict(self.settings.get("box_nests") or {})
         bs["dx"] = dx
@@ -2382,7 +2383,7 @@ class Simulation:
         for b in boxes:
             try:
                 key = self.engine.box_nest(*(1000.0 * float(b[k]) for k in ("x0", "y0", "x1", "y1")),
-                                           float(bs.get("dx") or 500.0))
+                                           float(bs.get("dx") or 1000.0))
                 kept.append({**b, "key": key})
             except (ValueError, KeyError) as exc:
                 self.engine.note("nest", f"fixed nest not placed: {exc}")

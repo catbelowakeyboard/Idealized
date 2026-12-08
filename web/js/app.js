@@ -188,8 +188,11 @@ function applySetupToForm() {
   $('refineMax').value = rf.max || 2;
   $('refineInner').value = String(rf.inner_ratio || 0);
   $('refineInnerKm').value = rf.inner_km || 16;
-  S.setup.box_nests = { dx: 500, boxes: [], ...(s.box_nests || {}) };
-  $('boxNestDx').value = S.setup.box_nests.dx;
+  S.setup.box_nests = { dx: 1000, boxes: [], ...(s.box_nests || {}) };
+  // the fixed nests' spacing: 1, 2 or 3 km (boxnest.DX_CHOICES), older setups' finer ones onto the nearest
+  const bd = +S.setup.box_nests.dx || 1000;
+  S.setup.box_nests.dx = [1000, 2000, 3000].reduce((a, c) => Math.abs(c - bd) < Math.abs(a - bd) ? c : a);
+  $('boxNestDx').value = String(S.setup.box_nests.dx);
   $('refineRow').classList.toggle('hidden', !(+$('refineRatio').value));
   const tr = s.terrain || {};
   $('terrainKind').value = tr.on ? (tr.kind || 'real') : '';
@@ -294,7 +297,7 @@ function readSetupFromForm() {
   s.refine = { ratio: +$('refineRatio').value, size_km: Math.min(400, Math.max(4, +$('refineKm').value || 40)),
     max: Math.min(12, Math.max(1, Math.round(+$('refineMax').value || 2))),
     inner_ratio: +$('refineInner').value, inner_km: Math.min(200, Math.max(2, +$('refineInnerKm').value || 16)) };
-  s.box_nests = { dx: Math.max(250, +$('boxNestDx').value || 500), boxes: ((S.setup.box_nests || {}).boxes || []).map(b => ({ ...b })) };
+  s.box_nests = { dx: +$('boxNestDx').value || 1000, boxes: ((S.setup.box_nests || {}).boxes || []).map(b => ({ ...b })) };
   const tk = $('terrainKind').value;
   s.terrain = tk ? { on: true, kind: tk, scale: Math.min(5, Math.max(0, +$('terrainScale').value || 0)),
     height_m: Math.min(4000, Math.max(0, +$('terrainH').value || 0)),
@@ -2079,8 +2082,8 @@ async function onZoneDrawn(x0, y0, x1, y1) {
   if (S.tool === 'volume') { setTool('pan'); Vol.open([x0, y0, x1, y1]); return; }
   if (S.tool === 'boxnest') {
     setTool('pan');
-    const b = { x0, y0, x1, y1 }, dx = Math.max(250, +$('boxNestDx').value || 500);
-    if (Math.min(x1 - x0, y1 - y0) < 4) { alert('Fixed nest: draw a bigger box (at least 4 km a side).'); return; }
+    const b = { x0, y0, x1, y1 }, dx = +$('boxNestDx').value || 1000, side = 8 * dx / 1000;   // boxnest.SIDE_CELLS
+    if (Math.min(x1 - x0, y1 - y0) < side) { alert(`Fixed nest: draw a bigger box (at least ${side} km a side for ${dx / 1000} km cells).`); return; }
     if (runActive()) {
       try { await api('/api/run/boxnest', { ...b, dx }); } catch (e) { alert('Fixed nest: ' + e.message); }
     } else {
@@ -2451,7 +2454,7 @@ function renderLists() {
     (run ? ((run.box_nests || {}).boxes || []) : ((S.setup.box_nests || {}).boxes || []).map(b =>
       ({ x0: b.x0 * 1000, y0: b.y0 * 1000, x1: b.x1 * 1000, y1: b.y1 * 1000 }))).map((b, i) =>
       `<div class="item"><div>Fixed nest ${b.key ? b.key.slice(3) : i + 1} <span class="meta">` +
-      `${run ? Math.round(run.box_nests.dx) : Math.round(+$('boxNestDx').value || 500)} m, ` +
+      `${run ? Math.round(run.box_nests.dx) : Math.round(+$('boxNestDx').value || 1000)} m, ` +
       `${((b.x1 - b.x0) / 1000).toFixed(0)}×${((b.y1 - b.y0) / 1000).toFixed(0)} km</span></div>` +
       `<button data-boxnest="${run ? b.key : i}">Remove</button></div>`).join('') +
     (run && run.tornado ? `<div class="item"><div>Tornado zoom <span class="meta">${run.tornado.dx >= 10 ? Math.round(run.tornado.dx) : run.tornado.dx.toFixed(1)} m, ` +
